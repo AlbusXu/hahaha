@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#8d1519" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="来群友跨年宴，一人加道菜！点盘子换颜色，看看这桌能摆多大。" />
+    <title>群友跨年宴 · 一人加道菜</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      width="0"
+      height="0"
+      style="position: absolute"
+    >
+      <defs>
+        <symbol id="pen" viewBox="0 0 24 24">
+          <path d="M4 20l1-5L17 3a2.83 2.83 0 014 4L9 19l-5 1ZM14 6l4 4" />
+        </symbol>
+        <symbol id="people" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="4" />
+          <path d="M2 21v-2a7 6 0 0114 0v2M20 7v7m-3.5-3.5h7" />
+        </symbol>
+        <symbol id="speaker" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M1 10Q1 8 4 8H7L16 3V21L7 16H4Q1 16 1 14Zm2 7h4l1.5 5h-4z"
+          />
+          <path d="M19 9q2 3 0 6m2-9q4 6 0 12" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+        <symbol id="add" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+        <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16" /></symbol>
+        <symbol id="expand" viewBox="0 0 24 24">
+          <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" />
+          <circle cx="12" cy="12" r="4" />
+        </symbol>
+        <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5 19 19m0-14L5 19" /></symbol>
+        <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3.2" /></symbol>
+        <symbol id="menu" viewBox="0 0 24 24">
+          <rect x="4" y="3" width="16" height="18" rx="3" />
+          <path d="M9 8h6m-6 4h6m-6 4h4" />
+        </symbol>
+        <symbol id="hand" viewBox="0 0 24 24">
+          <path d="M9 12V5a2 2 0 014 0v5c2-2 3-1 4 0 3 0 5 1 4 6l-2 6H9l-6-8c-1-2 1-4 3-2l3 3Z" />
+        </symbol>
+        <symbol id="dish" viewBox="0 0 32 32">
+          <path d="M3 21a13 13 0 0 1 26 0ZM2 25h28l-3 3H5Z" fill="currentColor" stroke-width="1" />
+          <path d="M8 17q1-4 5-5" stroke="#ffedb0" stroke-width="2.4" />
+          <circle cx="16" cy="5" r="2" fill="currentColor" />
+        </symbol>
+        <symbol id="die" viewBox="0 0 28 28">
+          <g transform="rotate(-15 14 14)">
+            <rect x="4" y="4" width="20" height="20" rx="5" fill="currentColor" stroke-width="1.4" />
+            <g stroke="none" fill="#ffecad">
+              <circle cx="9" cy="9" r="2" />
+              <circle cx="19" cy="19" r="2" />
+              <circle cx="14" cy="14" r="2" />
+              <circle cx="19" cy="9" r="2" />
+              <circle cx="9" cy="19" r="2" />
+            </g>
+          </g>
+        </symbol>
+        <symbol id="bun" viewBox="0 0 42 42">
+          <path
+            d="M10 16Q11 10 17 10Q21 4 25 10Q30 9 32 16C44 27 35 37 21 37S-2 27 10 16"
+            fill="#ffdfa4"
+            stroke="#863519"
+            stroke-width="1.6"
+          />
+          <path
+            d="M10 16Q11 10 17 10Q21 4 25 10Q30 9 32 16Q39 30 21 32T10 16"
+            fill="#fff8db"
+            stroke="none"
+          />
+          <path d="m16 13 2 3m3-4v4m5-3-2 3" stroke="#f9ba67" stroke-width="1.6" />
+          <g fill="#482018" stroke="none">
+            <ellipse cx="14" cy="23" rx="1.9" ry="2.5" />
+            <ellipse cx="28" cy="23" rx="1.9" ry="2.5" />
+            <ellipse cx="10" cy="27" rx="3" ry="2" fill="#ff9182" />
+            <ellipse cx="32" cy="27" rx="3" ry="2" fill="#ff9182" />
+          </g>
+          <path stroke="#662115" d="M18 26q3 5 6 0" stroke-width="1.7" />
+        </symbol>
+      </defs>
+    </svg>
+    <div id="cloth" aria-hidden="true"><canvas id="sky"></canvas></div>
+    <main>
+      <header>
+        <button id="profile" class="badge">
+          <span class="avatar"
+            ><svg><use href="#bun" /></svg></span
+          ><b id="nick"></b><svg><use href="#pen" /></svg>
+        </button>
+        <button id="status" aria-label="查看同桌与连接状态"><i></i><span>正在连桌</span></button>
+        <button id="invite" class="badge">
+          <svg><use href="#people" /></svg>邀请好友
+        </button>
+      </header>
+      <h1><img src="title.webp" alt="群友跨年宴" /></h1>
+      <button id="news" aria-label="查看上菜动态">
+        <svg><use href="#speaker" /></svg><span id="feed"></span><svg><use href="#arrow" /></svg>
+      </button>
+      <section id="stage" aria-label="旋转餐桌，可以拖动或双指缩放">
+        <div id="table">
+          <canvas id="wood" width="1440" height="1440"></canvas>
+          <div id="plates"></div>
+          <button id="count" aria-label="查看整桌菜单"><span></span><small>道菜</small></button>
+        </div>
+      </section>
+      <div id="tools">
+        <span id="tip"
+          ><svg><use href="#hand" /></svg>点盘子换色或撤菜</span
+        >
+        <div class="zoom">
+          <button id="smaller" aria-label="缩小">
+            <svg><use href="#minus" /></svg></button
+          ><button id="fit" aria-label="查看全桌">
+            <svg><use href="#expand" /></svg></button
+          ><button id="bigger" aria-label="放大">
+            <svg><use href="#add" /></svg>
+          </button>
+        </div>
+      </div>
+      <footer>
+        <button id="list" class="round">
+          <svg><use href="#menu" /></svg>菜单
+        </button>
+        <button id="random" class="key gold">
+          <svg><use href="#die" /></svg>随机上菜
+        </button>
+        <button id="addDish" class="key red">
+          <svg><use href="#add" /></svg>自己加菜
+        </button>
+      </footer>
+    </main>
+    <div id="fx" aria-hidden="true"></div>
+    <div id="veil" hidden>
+      <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+        <div id="bar">
+          <h2 id="heading"></h2>
+          <button id="close" aria-label="关闭">
+            <svg><use href="#cross" /></svg>
+          </button>
+        </div>
+        <div id="body"></div>
+      </section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <script src="vendor/mqtt.min.js"></script>
+    <script src="vendor/qrcode.js"></script>
+    <script src="art.js"></script>
+    <script src="room.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
