@@ -123,7 +123,7 @@ function layout(freshId) {
       }, 450);
     }
   });
-  $('tip').innerHTML = icon('hand') + (D > space * 1.06 ? '拖动看全桌，点盘子换色' : '点盘子换色或撤菜');
+  $('tip').innerHTML = icon('hand') + (D > space * 1.06 ? '拖动看全桌' : '点盘换色或撤菜');
   $('smaller').disabled = scale <= 0.341;
   $('bigger').disabled = scale >= 2.49;
   paint();
@@ -454,7 +454,7 @@ click('random', () => {
 });
 function editPlate(id) {
   let d = records.get(id);
-  if (!d || d.op === 'del') return;
+  if (!d || removed(id)) return;
   show('edit', '这道菜');
   editing = id;
   const sample = node('div', 'sample');
@@ -537,7 +537,7 @@ function announcement(d) {
   }
   line.append(
     node('strong', '', d.by),
-    document.createTextNode(' ' + verbs[d.op] + ' '),
+    document.createTextNode(d.turn ? ' 吃掉了 ' : ' ' + verbs[d.op] + ' '),
     node('b', '', d.n),
   );
   return line;
@@ -563,41 +563,118 @@ function ticker() {
     ticker();
   }, duration);
 }
+function broadcastMeal(d) {
+  if (document.hidden) return;
+  const zone = $('banquet');
+  const ribbon = node('div', 'mealRibbon');
+  const text = announcement(d);
+  text.className = 'mealText';
+  const face = node('span', 'mealFace');
+  face.innerHTML = icon('bun');
+  text.prepend(face);
+  ribbon.append(text);
+  zone.replaceChildren(ribbon);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const screen = innerWidth;
+  if (!reduce && text.offsetWidth > screen * 0.94) {
+    const size = parseFloat(getComputedStyle(text).fontSize);
+    text.style.fontSize = Math.max(21, Math.floor((size * screen * 0.94) / text.offsetWidth)) + 'px';
+  }
+  const length = innerWidth + text.offsetWidth;
+  const fits = text.offsetWidth <= screen * 0.96;
+  const duration = reduce
+    ? 4200
+    : fits
+      ? 4900
+      : clamp((length / Math.max(141, innerWidth * 0.25)) * 1000, 5300, 8200);
+  if (!reduce) {
+    const center = 'translateX(' + (screen - text.offsetWidth) / 2 + 'px)';
+    const path = fits
+      ? [
+          { transform: 'translateX(100vw)', easing: 'ease-out' },
+          { transform: center, offset: 0.31 },
+          { transform: center, offset: 0.69, easing: 'ease-in' },
+          { transform: 'translateX(-100%)' },
+        ]
+      : [{ transform: 'translateX(100vw)' }, { transform: 'translateX(-100%)' }];
+    text.animate(path, { duration, easing: 'linear', fill: 'both' });
+    confetti(innerWidth * 0.17, innerHeight * 0.43);
+    confetti(innerWidth * 0.83, innerHeight * 0.43);
+  }
+  const motion = ribbon.animate(
+    [{ opacity: 0 }, { opacity: 1, offset: 0.07 }, { opacity: 1, offset: 0.91 }, { opacity: 0 }],
+    { duration },
+  );
+  motion.onfinish = () => ribbon.remove();
+}
+function openHistory(mealsOnly) {
+  show(mealsOnly ? 'meals' : 'log', '餐桌动态');
+  historyList();
+}
 function historyList() {
   root.replaceChildren();
-  for (const d of events) {
+  const tabs = node('div', 'historyTabs'),
+    mealsOnly = modal === 'meals';
+  const history = mealHistory();
+  for (const [title, only] of [
+    ['全部动态', false],
+    ['吃菜记录 · ' + history.length, true],
+  ]) {
+    const tab = node('button', '', title);
+    tab.setAttribute('aria-pressed', only === mealsOnly);
+    tab.onclick = () => openHistory(only);
+    tabs.append(tab);
+  }
+  root.append(tabs);
+  if (mealsOnly) paragraph('每分钟随机选一位在线群友，吃掉桌上的一道菜。');
+  const list = mealsOnly ? history : events;
+  for (const d of list) {
     const row = node('div', 'row'),
       dot = node('span', 'dot');
     glaze(dot, d.p);
     row.append(dot, announcement(d));
+    if (d.turn) {
+      row.classList.add('mealEntry');
+      const when = new Date(d.at);
+      const clock = node(
+        'time',
+        '',
+        [when.getHours(), when.getMinutes(), when.getSeconds()]
+          .map((x) => String(x).padStart(2, '0'))
+          .join(':'),
+      );
+      clock.dateTime = when.toISOString();
+      row.append(clock);
+    }
     root.appendChild(row);
   }
-  if (!events.length) paragraph('暂时没有新动态，来加道菜吧！');
+  if (!list.length) paragraph(mealsOnly ? '还没人动筷，等第一口！' : '暂时没有新动态，来加道菜吧！');
 }
-click('news', () => {
-  show('log', '上菜动态');
-  historyList();
-});
-function onDishes(deltas, live) {
+click('news', () => openHistory(false));
+click('mealClock', () => openHistory(true));
+function onDishes(deltas, live, meal) {
   const last = deltas[deltas.length - 1];
   if (live) {
     events.unshift(...deltas.slice().reverse());
     events = events.slice(0, 50);
   } else
     events = [...records.values()]
-      .filter((d) => d.v > 0)
+      .filter((d) => d.v > 0 && !eaten.has(d.id))
+      .concat(mealHistory())
       .sort((a, b) => b.v - a.v)
       .concat(plates().filter((d) => !d.v))
       .slice(0, 50);
   layout(live && last.op === 'add' ? last.id : null);
   feedIndex = 0;
   ticker();
-  if (editing && records.get(editing)?.op === 'del') {
+  if (editing && removed(editing)) {
+    const wasEaten = eaten.has(editing);
     close();
-    toast('这道菜已经被撤掉了');
+    if (!meal) toast(wasEaten ? '这道菜已经被吃掉了' : '这道菜已经被撤掉了');
   }
+  if (meal) broadcastMeal(meal);
   if (modal === 'list') drawMenu();
-  if (modal === 'log') historyList();
+  if (modal === 'log' || modal === 'meals') historyList();
 }
 $('nick').textContent = nameTag;
 drawWood();
@@ -605,6 +682,7 @@ drawCloth();
 onDishes([], false);
 ready = true;
 requestAnimationFrame(frame);
+supper.start();
 wire.start();
 let resizeTimer;
 function resize() {

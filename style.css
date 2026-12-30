@@ -952,3 +952,188 @@ input::placeholder {
     transition: none;
   }
 }
+#mealClock {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  background: linear-gradient(#ffefac, #ffbd59);
+  color: #871812;
+  border: 1px solid #ffeda1;
+  box-shadow:
+    0 2px 0 #802117,
+    0 4px 9px #600b133b;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#mealClock svg {
+  width: 18px;
+  height: 18px;
+}
+#mealClock.soon {
+  background: #fff4bb;
+  box-shadow: 0 0 18px #ffc951ab;
+}
+#nextMeal {
+  min-width: 78px;
+}
+#tip {
+  letter-spacing: 0;
+  gap: 3px;
+}
+#banquet {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+}
+.mealRibbon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(180deg, transparent 10%, #3700014d 50%, transparent 90%);
+}
+.mealRibbon:before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: clamp(88px, 13vw, 150px);
+  background:
+    linear-gradient(#ffcd7030, transparent 22%, #69020b66 95%),
+    linear-gradient(90deg, #810914f5, #b51218fb 50%, #810914f5);
+  box-shadow:
+    0 0 0 2px #86120c,
+    0 0 0 4px #ffb246,
+    0 12px 35px #510306ab,
+    inset 0 0 20px #5d0205;
+  border-block: 2px solid #ffeb9e;
+}
+.mealText {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  flex: none;
+  font-weight: 800;
+  font-size: clamp(27px, 5vw, 54px);
+  line-height: 1.4;
+  text-shadow:
+    0 3px 0 #7d080c,
+    0 1px 12px #600309;
+  color: #fff7db;
+  white-space: pre;
+  letter-spacing: 0.035em;
+}
+.mealText strong,
+.mealText b {
+  font-weight: 900;
+  color: #ffdc6f;
+}
+.mealText b:before {
+  content: '「';
+}
+.mealText b:after {
+  content: '」';
+}
+.mealText:after {
+  content: '✦';
+  color: #ffce69;
+}
+.mealFace {
+  font-size: 1.28em;
+  margin-right: 0.27em;
+  border-radius: 100%;
+  background: linear-gradient(#ffe58f, #ff8a1d);
+  border: 2px solid #ffea95;
+}
+.historyTabs {
+  display: flex;
+  padding: 4px;
+  margin: 4px 0 10px;
+  border-radius: 14px;
+  background: #efce9d88;
+}
+.historyTabs button {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 11px;
+  font-size: 14px;
+  color: #94361a;
+}
+.historyTabs button[aria-pressed='true'] {
+  background: #a92213;
+  color: #ffefbe;
+  box-shadow: 0 2px 4px #ba592e52;
+}
+.mealEntry time {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #9d6032;
+  font-variant-numeric: tabular-nums;
+}
+.mealEntry strong {
+  color: #a72112;
+}
+@media (max-width: 410px) {
+  #mealClock {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  #tip {
+    font-size: 12px;
+  }
+  .zoom button {
+    width: 33px;
+  }
+  #nextMeal {
+    min-width: 73px;
+  }
+}
+@media (max-width: 365px), (max-height: 520px) and (min-aspect-ratio: 13/10) {
+  #tip svg {
+    display: none;
+  }
+  #tip {
+    font-size: 11px;
+  }
+  #mealClock svg {
+    width: 14px;
+    height: 14px;
+  }
+  #mealClock {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .zoom button {
+    width: 28px;
+  }
+}
+@media (max-width: 319px), (max-height: 520px) and (min-aspect-ratio: 13/10) and (max-width: 660px) {
+  #tip {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mealRibbon {
+    justify-content: center;
+  }
+  .mealText {
+    display: block;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 94%;
+    font-size: clamp(18px, 4vw, 32px);
+  }
+  .mealFace,
+  .mealText:after {
+    display: none;
+  }
+  .mealRibbon:before {
+    min-height: 130px;
+  }
+}

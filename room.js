@@ -101,8 +101,11 @@ window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
 const records = new Map(),
+  meals = new Map(),
+  eaten = new Map(),
   guests = new Map();
-let logical = 0,
+let turn = 0,
+  logical = 0,
   digest = '',
   changes = [],
   ready = false;
@@ -112,7 +115,9 @@ MENU.forEach((n, i) => {
   records.set(id, { id, n, p: palette[i], a: '群主', b: 0, v: 0, u: '', by: '群主', op: 'add' });
 });
 const ordered = (a, b) => a.b - b.b || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-const plates = () => [...records.values()].filter((d) => d.op !== 'del').sort(ordered);
+const removed = (id) => eaten.has(id) || records.get(id)?.op === 'del';
+const plates = () => [...records.values()].filter((d) => !removed(d.id)).sort(ordered);
+const mealHistory = () => [...eaten.values()].sort((a, b) => b.turn - a.turn);
 const safeInt = (x) => Number.isSafeInteger(x) && x >= 0 && x < 1e12;
 function validate(d) {
   return (
@@ -134,7 +139,14 @@ function validate(d) {
     Number.isInteger(d.p) &&
     d.p >= 0 &&
     d.p < china.length &&
-    ['add', 'del', 'paint'].includes(d.op)
+    ['add', 'del', 'paint'].includes(d.op) &&
+    (d.turn === undefined ||
+      (d.op === 'del' &&
+        safeInt(d.turn) &&
+        d.turn > 0 &&
+        Number.isSafeInteger(d.at) &&
+        d.at > 0 &&
+        d.at < 8640000000000000))
   );
 }
 // Dishes are independent registers. Deletes always win; concurrent colors use a stable tie-break.
@@ -144,11 +156,17 @@ function wins(d, old) {
   return d.v > old.v || (d.v === old.v && d.u > old.u);
 }
 function saveState() {
-  changes = [...records.values()].filter((d) => d.v > 0).sort(ordered);
+  // Preserve the source plate independently. When simultaneous leaders disagree,
+  // only the winning event for this turn is allowed to hide a dish.
+  changes = [...records.values()]
+    .filter((d) => d.v > 0)
+    .concat([...meals.values()])
+    .sort(ordered);
+  const effective = changes.filter((d) => !eaten.has(d.id) || eaten.get(d.id) === d);
   digest =
-    changes.length +
+    effective.length +
     ':' +
-    changes.reduce((h, d) => {
+    effective.reduce((h, d) => {
       let s = d.id + d.u + d.v;
       for (let j = 0; j < s.length; j++) h = Math.imul(h ^ s.charCodeAt(j), 16777619);
       return h >>> 0;
@@ -157,18 +175,44 @@ function saveState() {
 }
 function merge(arr, live = false) {
   if (!Array.isArray(arr) || arr.length > 4000) return;
-  let changed = [];
+  const previous = turn;
+  let changed = [],
+    mealChanged = false;
   for (const d of arr) {
-    if (!validate(d) || !wins(d, records.get(d.id))) continue;
+    if (!validate(d)) continue;
     let { id, n, p, a, b, v, u, by, op } = d;
     let row = { id, n, p, a, b, v, u, by, op };
-    records.set(id, row);
+    if (d.turn) {
+      const old = meals.get(d.turn);
+      if (old && old.u <= u) continue;
+      row.turn = d.turn;
+      row.at = d.at;
+      meals.set(d.turn, row);
+      turn = Math.max(turn, d.turn);
+      mealChanged = true;
+    } else {
+      const bite = eaten.get(id);
+      if (bite && bite.u === u && bite.v === v) continue;
+      if (!wins(row, records.get(id))) continue;
+      records.set(id, row);
+    }
     logical = Math.max(logical, v);
     changed.push(row);
   }
   if (changed.length) {
+    if (mealChanged) {
+      eaten.clear();
+      for (const meal of [...meals.values()].sort((a, b) => a.turn - b.turn)) {
+        if (!eaten.has(meal.id)) eaten.set(meal.id, meal);
+      }
+    }
     saveState();
-    if (ready) onDishes(changed, live);
+    if (ready) {
+      const newest = meals.get(turn);
+      const fresh = turn > previous && newest === eaten.get(newest.id);
+      supper.update();
+      onDishes(changed, live && (!mealChanged || fresh), fresh && live ? newest : null);
+    }
   }
 }
 try {
@@ -176,7 +220,7 @@ try {
 } catch {}
 saveState();
 function change(op, d, p) {
-  if (op !== 'add' && (!d || records.get(d.id)?.op === 'del')) return;
+  if (op !== 'add' && (!d || removed(d.id))) return;
   const v = ++logical;
   let next = {
     ...(op === 'add' ? { id: uid(8), n: clean(d), a: nameTag, b: v } : d),
@@ -203,8 +247,95 @@ function rename(n) {
   wire.send('hi');
 }
 function people() {
-  return [nameTag, ...Array.from(guests.values(), (x) => x.nick)];
+  return [nameTag, ...[...guests.values()].filter((x) => x.active).map((x) => x.nick)];
 }
+// Share a countdown, not wall-clock times, so phones in different time zones
+// and with different clock settings can participate in the same round.
+const supper = (() => {
+  const minute = 60_000;
+  let deadline = 0,
+    current = 0,
+    online = false,
+    settleUntil = 0,
+    probed = false;
+  const active = () => online && !document.hidden && navigator.onLine !== false;
+  const remaining = () => Math.max(0, Math.ceil(deadline - performance.now()));
+  function update() {
+    if (!active() || !plates().length) {
+      deadline = 0;
+    } else if (!deadline || turn !== current) {
+      deadline = performance.now() + minute;
+      probed = false;
+    }
+    current = turn;
+    display();
+  }
+  function connection(connected) {
+    if (connected === online) return;
+    online = connected;
+    settleUntil = performance.now() + 2500;
+    update();
+  }
+  function display() {
+    const seconds = deadline ? Math.ceil(remaining() / 1000) : 0;
+    const label = !active()
+      ? '吃菜暂停'
+      : !deadline
+        ? '等上菜'
+        : seconds
+          ? '随机吃菜 ' + seconds + 's'
+          : '开吃啦';
+    const el = $('nextMeal');
+    if (el.textContent !== label) el.textContent = label;
+    $('mealClock').classList.toggle('soon', !!deadline && seconds <= 5);
+  }
+  function clock() {
+    return [turn, deadline ? remaining() : null];
+  }
+  function align(tick) {
+    if (!deadline || !Array.isArray(tick) || tick[0] !== turn || !safeInt(tick[1]) || tick[1] > minute)
+      return;
+    deadline = Math.min(deadline, performance.now() + tick[1]);
+  }
+  function step() {
+    if (!active() || !deadline) return;
+    const now = performance.now();
+    // No catch-up draws after a phone sleeps.
+    if (now - deadline > 10000) {
+      deadline = 0;
+      update();
+      wire.send('hi');
+      return;
+    }
+    display();
+    if (!probed && remaining() < 4200) {
+      probed = true;
+      wire.send('here');
+    }
+    if (now < deadline || now < settleUntil) return;
+    const peers = [...guests.entries()].filter(([, g]) => g.active && Date.now() - g.seen < 13000);
+    if (peers.some(([id, g]) => g.canDraw && id < me)) return;
+    const dish = pick(plates());
+    if (!dish) {
+      update();
+      return;
+    }
+    const eater = pick([nameTag, ...peers.map(([, g]) => g.nick)]);
+    const event = { ...dish, op: 'del', by: eater, u: me, v: ++logical, at: Date.now(), turn: turn + 1 };
+    merge([event], true);
+    wire.send('move', [event]);
+  }
+  function start() {
+    setInterval(step, 200);
+    document.addEventListener('visibilitychange', () => {
+      settleUntil = performance.now() + 2500;
+      update();
+      if (document.hidden) wire.send('here');
+    });
+    update();
+  }
+  return { start, connection, update, clock, align, active };
+})();
 const wire = (() => {
   const enc = new TextEncoder(),
     dec = new TextDecoder();
@@ -216,19 +347,35 @@ const wire = (() => {
     attempt = 0;
   function status(next) {
     mode = next;
+    supper.connection(next === 'online');
     onStatus(mode);
+  }
+  async function seal(type, rows) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = enc.encode(
+      JSON.stringify({
+        from: me,
+        nick: nameTag,
+        type,
+        digest,
+        rows,
+        active: supper.active(),
+        tick: supper.clock(),
+      }),
+    );
+    if (data.length > 440000) return;
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
+    const payload = new Uint8Array(12 + sealed.length);
+    payload.set(iv);
+    payload.set(sealed, 12);
+    return payload;
   }
   async function send(type, rows) {
     if (!client?.connected || mode !== 'online') return;
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = enc.encode(JSON.stringify({ from: me, nick: nameTag, type, digest, rows }));
-    if (data.length > 440000) return;
     try {
-      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
-      const payload = new Uint8Array(12 + sealed.length);
-      payload.set(iv);
-      payload.set(sealed, 12);
-      if (client.connected) client.publish(topic + '/live', payload, { qos: 0, retain: false });
+      const payload = await seal(type, rows);
+      if (payload && client.connected)
+        client.publish(topic + '/live', payload, { qos: 0, retain: false });
     } catch {}
   }
   function sync() {
@@ -250,7 +397,7 @@ const wire = (() => {
         key,
         bytes.slice(12),
       );
-      const { type, from, nick, rows, digest: other } = JSON.parse(dec.decode(packet));
+      const { type, from, nick, rows, digest: other, active, tick } = JSON.parse(dec.decode(packet));
       if (
         from === me ||
         !hexRE.test(from) ||
@@ -268,11 +415,17 @@ const wire = (() => {
       }
       if (!['hi', 'here', 'move', 'state'].includes(type)) return;
       const fresh = !guests.has(from);
-      guests.set(from, { nick, seen: Date.now() });
+      guests.set(from, {
+        nick,
+        seen: Date.now(),
+        active: active !== false,
+        canDraw: Array.isArray(tick),
+      });
       status(mode);
       if (type === 'move' || type === 'state') merge(rows, type === 'move');
+      if (active) supper.align(tick);
       if (type === 'hi' || (fresh && type !== 'here')) send('here');
-      if (other !== digest) sync();
+      if (other !== digest || (Array.isArray(tick) && tick[0] !== turn)) sync();
       else if (type === 'state') {
         clearTimeout(syncTimer);
         syncTimer = null;
@@ -295,6 +448,7 @@ const wire = (() => {
         Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, '0')).join('');
       client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
         clientId: 'ft' + me,
+        will: { topic: topic + '/live', payload: await seal('bye'), qos: 0, retain: false },
         protocolVersion: 5,
         keepalive: 25,
         connectTimeout: 9000,
@@ -326,10 +480,10 @@ const wire = (() => {
       });
       client.on('message', receive);
       setInterval(() => {
-        for (const [id, p] of guests) if (Date.now() - p.seen > 28500) guests.delete(id);
+        for (const [id, p] of guests) if (Date.now() - p.seen > 13000) guests.delete(id);
         status(mode);
         send('here');
-      }, 9500);
+      }, 5000);
       window.addEventListener('pagehide', () => send('bye'));
       window.addEventListener('online', retry);
       window.addEventListener('offline', () => status('offline'));
