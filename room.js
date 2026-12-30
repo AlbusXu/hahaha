@@ -249,37 +249,61 @@ function rename(n) {
 function people() {
   return [nameTag, ...[...guests.values()].filter((x) => x.active).map((x) => x.nick)];
 }
-// Share a countdown, not wall-clock times, so phones in different time zones
-// and with different clock settings can participate in the same round.
+// Keep a local wall-clock deadline across suspends and page reloads.
+// Only the remaining duration travels between devices with different clocks.
 const supper = (() => {
   const minute = 60_000;
+  const timerKey = 'meal-clock.' + roomKey;
   let deadline = 0,
-    current = 0,
+    current = turn,
     online = false,
     settleUntil = 0,
     probed = false;
+  try {
+    const saved = JSON.parse(storage.get(timerKey));
+    if (saved?.turn === turn && Number.isSafeInteger(saved.due) && saved.due > 0) deadline = saved.due;
+  } catch {}
   const active = () => online && !document.hidden && navigator.onLine !== false;
-  const remaining = () => Math.max(0, Math.ceil(deadline - performance.now()));
-  function update() {
-    if (!active() || !plates().length) {
-      deadline = 0;
-    } else if (!deadline || turn !== current) {
-      deadline = performance.now() + minute;
-      probed = false;
-    }
+  const remaining = () => Math.max(0, deadline - Date.now());
+  function schedule(due) {
+    if (due === deadline && turn === current) return;
     current = turn;
+    deadline = due;
+    probed = false;
+    storage.set(timerKey, JSON.stringify({ turn, due }));
+  }
+  function nextSlot(now) {
+    return now + minute - ((now - deadline) % minute);
+  }
+  function update() {
+    if (!plates().length) {
+      schedule(0);
+    } else if (turn !== current || (!deadline && active())) {
+      schedule(Date.now() + minute);
+    }
     display();
+  }
+  function resume() {
+    settleUntil = performance.now() + 2500;
+    const now = Date.now();
+    if (active() && deadline && current === turn) {
+      // Skip unobserved draws without losing the room's minute boundaries.
+      if (deadline <= now) schedule(nextSlot(now));
+      else if (deadline > now + minute) schedule(now + minute);
+    }
+    update();
   }
   function connection(connected) {
     if (connected === online) return;
     online = connected;
-    settleUntil = performance.now() + 2500;
-    update();
+    resume();
   }
   function display() {
     const seconds = deadline ? Math.ceil(remaining() / 1000) : 0;
     const label = !active()
-      ? '吃菜暂停'
+      ? deadline && !document.hidden && navigator.onLine !== false
+        ? '同步倒计时'
+        : '吃菜暂停'
       : !deadline
         ? '等上菜'
         : seconds
@@ -290,20 +314,23 @@ const supper = (() => {
     $('mealClock').classList.toggle('soon', !!deadline && seconds <= 5);
   }
   function clock() {
-    return [turn, deadline ? remaining() : null];
+    return [turn, deadline && active() ? remaining() : null];
   }
   function align(tick) {
     if (!deadline || !Array.isArray(tick) || tick[0] !== turn || !safeInt(tick[1]) || tick[1] > minute)
       return;
-    deadline = Math.min(deadline, performance.now() + tick[1]);
+    const due = Date.now() + tick[1];
+    if (due < deadline) {
+      schedule(due);
+      display();
+    }
   }
   function step() {
     if (!active() || !deadline) return;
-    const now = performance.now();
+    const now = Date.now();
     // No catch-up draws after a phone sleeps.
-    if (now - deadline > 10000) {
-      deadline = 0;
-      update();
+    if (now - deadline > 10000 || deadline > now + minute) {
+      resume();
       wire.send('hi');
       return;
     }
@@ -312,7 +339,7 @@ const supper = (() => {
       probed = true;
       wire.send('here');
     }
-    if (now < deadline || now < settleUntil) return;
+    if (now < deadline || performance.now() < settleUntil) return;
     const peers = [...guests.entries()].filter(([, g]) => g.active && Date.now() - g.seen < 13000);
     if (peers.some(([id, g]) => g.canDraw && id < me)) return;
     const dish = pick(plates());
@@ -328,9 +355,14 @@ const supper = (() => {
   function start() {
     setInterval(step, 200);
     document.addEventListener('visibilitychange', () => {
-      settleUntil = performance.now() + 2500;
-      update();
+      resume();
       if (document.hidden) wire.send('here');
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        resume();
+        wire.retry();
+      }
     });
     update();
   }
