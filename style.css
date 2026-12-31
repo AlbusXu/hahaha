@@ -834,7 +834,7 @@ h3 {
   .welcomeTitle {
     display: flex;
     position: absolute;
-    bottom: clamp(24px, 5dvh, 75px);
+    bottom: calc(100% + clamp(24px, 20dvh - 128px, 76px));
     left: 0;
     right: 0;
     height: 60px;
