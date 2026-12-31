@@ -419,8 +419,7 @@ h1,
   left: 50%;
   transform: translate(-50%, -50%);
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  min-width: 18px;
   aspect-ratio: 1;
   font-family: var(--pixel);
   line-height: 1;
@@ -433,9 +432,8 @@ h1,
     inset 0 5px 0 2px #e64131,
     inset 0 -5px #6e191f;
 }
-#count small {
-  font-size: 0.55em;
-  margin-top: 2px;
+#count span {
+  font-size: max(10px, 1em);
 }
 .side {
   position: absolute;
