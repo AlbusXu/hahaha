@@ -301,10 +301,13 @@ function renderPeople() {
     connected ? '已连桌 · ' + people().length + ' 人在线' : '还没连上，当前操作会先保存在本机。',
     'focus',
   );
-  for (const [i, n] of people().entries()) {
+  for (const [id, { nick, avatar }] of presentDiners()) {
     let row = node('div', 'row');
-    row.append(node('i', 'sprite bun'));
-    row.append(node('strong', '', n), node('small', '', !i ? '我' : '同桌'));
+    row.append(
+      walkers.portrait(avatar),
+      node('strong', '', nick),
+      node('small', '', id === playerId ? '我' : '同桌'),
+    );
     root.append(row);
   }
   if (!connected)
@@ -343,20 +346,57 @@ const suggestNick = () =>
     '群宠团子',
     '一口一个',
   ]);
+function avatarPicker(parent) {
+  const picker = node('fieldset', 'avatarPicker');
+  picker.append(node('legend', '', '选个小人'));
+  const grid = node('div', 'avatars');
+  for (const key of avatarKeys) {
+    const label = node('label');
+    const radio = node('input');
+    radio.type = 'radio';
+    radio.name = parent.id + '-avatar';
+    radio.value = key;
+    radio.checked = key === avatarId;
+    const tile = node('span', 'avatarTile');
+    tile.append(walkers.portrait(key), node('span', '', avatarNames[key]));
+    label.append(radio, tile);
+    grid.append(label);
+  }
+  picker.append(grid);
+  parent.append(picker);
+  return () => picker.querySelector('input:checked').value;
+}
+function refreshProfile() {
+  $('nick').textContent = nameTag;
+  $('myIcon').replaceChildren(walkers.portrait(avatarId));
+  $('myPortrait').replaceChildren(walkers.portrait(avatarId));
+  walkers.sync();
+  drawJournal();
+  if (modal === 'people') renderPeople();
+}
+// Keep one browser's tabs from announcing different outfits on each heartbeat.
+window.addEventListener('storage', (event) => {
+  if (!admitted || !['feast2.nick', 'feast2.avatar'].includes(event.key)) return;
+  const nick = clean(storage.get('nick'), 8) || nameTag;
+  const choice = avatarFor(playerId, storage.get('avatar'));
+  if (nameTag === nick && avatarId === choice) return;
+  nameTag = nick;
+  avatarId = choice;
+  refreshProfile();
+  wire.send('hi');
+});
 click('profile', () => {
-  show('profile', '我的昵称');
-  paragraph('上菜时，大家会在顶部看到这个名字。');
+  show('profile', '昵称和形象');
   let f = field('输入昵称，最多 8 个字', nameTag, 48);
+  const selected = avatarPicker(root);
   function submit() {
     const n = nickname(f.value);
     if (!n) return toast('先取个昵称吧');
     if (Array.from(n).length > 8) return toast('昵称最多 8 个字');
-    rename(n);
-    walkers.sync();
-    $('nick').textContent = nameTag;
-    drawJournal();
+    rename(n, selected());
+    refreshProfile();
     close();
-    toast('以后就叫你「' + nameTag + '」啦');
+    toast('已保存昵称和形象');
   }
   actions(
     [
@@ -366,12 +406,11 @@ click('profile', () => {
       },
       'line',
     ],
-    ['保存昵称', submit],
+    ['保存', submit],
   );
   f.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.isComposing) submit();
   };
-  f.select();
 });
 function invite() {
   show('invite', '邀请好友');
@@ -761,18 +800,17 @@ function onDishes(deltas, live, meal) {
 }
 function enter() {
   admitted = true;
-  $('nick').textContent = nameTag;
   $('entry').hidden = true;
   document.querySelector('main').inert = false;
-  walkers.sync();
+  refreshProfile();
   supper.start();
   wire.start();
 }
 const nameInput = $('guestName'),
-  hint = $('nameHelp'),
-  normalHint = hint.textContent;
+  hint = $('nameHelp');
+let entryAvatar;
 function clearWarning() {
-  hint.textContent = normalHint;
+  hint.textContent = '';
   nameInput.removeAttribute('aria-invalid');
 }
 nameInput.oninput = clearWarning;
@@ -790,7 +828,7 @@ $('welcome').onsubmit = (e) => {
     nameInput.focus();
     return;
   }
-  rename(nick);
+  rename(nick, entryAvatar());
   enter();
 };
 drawWood();
@@ -799,6 +837,7 @@ ready = true;
 requestAnimationFrame(frame);
 if (admitted) enter();
 else {
+  entryAvatar = avatarPicker($('entryLook'));
   nameInput.value = nameTag;
   $('entry').hidden = false;
 }

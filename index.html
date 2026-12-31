@@ -8,7 +8,7 @@
     <meta name="description" content="来群友跨年宴，一人加道菜！点盘子吃菜，看看这桌能摆多大。" />
     <title>群友跨年宴 · 一人加道菜</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="style.css?v=walk9" />
+    <link rel="stylesheet" href="style.css?v=looks10" />
   </head>
   <body>
     <svg
@@ -47,9 +47,8 @@
 
     <main inert>
       <header>
-        <button id="profile" aria-label="修改昵称">
-          <i class="sprite bun" aria-hidden="true"></i><b id="nick"></b
-          ><svg aria-hidden="true"><use href="#pen" /></svg>
+        <button id="profile" aria-label="修改昵称和形象">
+          <span id="myIcon"></span><b id="nick"></b><svg aria-hidden="true"><use href="#pen" /></svg>
         </button>
         <button id="status" aria-label="查看同桌与连接状态"><i></i><span>正在连桌</span></button>
         <button id="invite"><i class="sprite friends" aria-hidden="true"></i>邀请好友</button>
@@ -122,11 +121,11 @@
       </section>
       <section id="mePage" class="screen journal" aria-label="我的" hidden>
         <div class="profileCard">
-          <img src="host.webp?v=pixel4" alt="餐厅的像素小狗门迎" />
+          <span id="myPortrait"></span>
           <div>
             <strong id="myNick"></strong>
             <button id="rename">
-              <svg aria-hidden="true"><use href="#pen" /></svg>修改昵称
+              <svg aria-hidden="true"><use href="#pen" /></svg>修改昵称和形象
             </button>
           </div>
         </div>
@@ -159,8 +158,8 @@
       </nav>
     </main>
     <div id="entry" hidden>
+      <div class="welcomeTitle">群友跨年宴</div>
       <form id="welcome" aria-labelledby="greeting" role="dialog" aria-modal="true" novalidate>
-        <div class="welcomeTitle">群友跨年宴</div>
         <img class="host" alt="穿黑白笑脸格子衫的小狗门迎正挥爪欢迎你" src="host.webp?v=pixel4" />
         <div class="greetBody">
           <h2 id="greeting">您来啦，怎么称呼？</h2>
@@ -171,13 +170,15 @@
               autocomplete="nickname"
               placeholder="写个昵称，最多 8 个字"
               aria-label="入席昵称"
+              aria-describedby="nameHelp"
               maxlength="48"
             />
             <button id="suggestName" aria-label="随机取个昵称" type="button">
               <i class="sprite dice" aria-hidden="true"></i>
             </button>
           </div>
-          <p id="nameHelp" role="status">同桌的朋友会看到这个昵称，入席后也能改</p>
+          <p id="nameHelp" role="status"></p>
+          <div id="entryLook"></div>
           <button id="join" class="key" type="submit">入席开吃</button>
         </div>
       </form>
@@ -198,8 +199,8 @@
     <script src="vendor/mqtt.min.js"></script>
     <script src="vendor/qrcode.js"></script>
     <script src="art.js?v=special8"></script>
-    <script src="room.js?v=walk9"></script>
-    <script src="walkers.js?v=walk9"></script>
-    <script src="app.js?v=walk9"></script>
+    <script src="room.js?v=looks10"></script>
+    <script src="walkers.js?v=looks10"></script>
+    <script src="app.js?v=looks10"></script>
   </body>
 </html>

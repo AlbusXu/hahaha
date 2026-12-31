@@ -67,6 +67,30 @@ seats.run('guests.delete("a"); guests.get("b").active = false; guests.get("c").n
 assert.equal(seats.run('people().join()'), '测试客人,锅烧大王');
 console.log('PASS active diners, multiple tabs, namesakes, renaming and leaving');
 
+const looks = table();
+assert.equal(looks.run('avatarKeys.length'), 10);
+assert.equal(looks.run('avatarNames.dog + "," + avatarNames.cat'), '格子狗,小橘猫');
+looks.run('rename("小汤圆", "dog"); change("add", "卤水拼盘", 1)');
+const dinerId = looks.run('playerId');
+assert.equal(looks.run('presentDiners().get(playerId).avatar'), 'dog');
+looks.run('rename("小汤圆", "cat"); rename("锅烧大王")');
+assert.equal(looks.run('presentDiners().get(playerId).avatar'), 'cat');
+assert.equal(looks.run('leaderboard("add")[0].key'), dinerId);
+assert.equal(looks.run('activity().length'), 1);
+const reloaded = table(looks.storage);
+assert.equal(reloaded.run('avatarId'), 'cat');
+assert.equal(reloaded.run('playerId'), dinerId);
+reloaded.run(`
+  guests.set("guestA", { active:true, pid:"0000000311111111", nick:"星星" });
+  guests.set("guestB", { active:true, pid:"0000000422222222", nick:"桃子", avatar:"__proto__" });
+  guests.set("guestC", { active:true, pid:"0000000533333333", nick:"小狗", avatar:"dog" });
+`);
+assert.equal(
+  reloaded.run('[...presentDiners().values()].map(p => p.avatar).join()'),
+  'cat,hat,bunny,dog',
+);
+console.log('PASS avatars, profile persistence, scoring identity, missing and unknown outfits');
+
 const t = table();
 assert.equal(t.clock(), 60000);
 t.advance(59999);

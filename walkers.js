@@ -4,17 +4,19 @@
 // walk cycles so a turn or a sprint changes the pose, not just the position.
 const walkers = (() => {
   const ink = '#291527';
-  const styles = [
-    // Coat, trim, shadow, hair, highlights, headpiece.
-    ['#ed3e39', '#ffd14b', '#a81c34', '#43213a', '#884458', 'buns'],
-    ['#28bc92', '#fff09b', '#126458', '#263448', '#486879', 'leaf'],
-    ['#ffac22', '#fff0b4', '#c94c16', '#623239', '#a45b3a', 'tiger'],
-    ['#557eff', '#9af8ff', '#2d469a', '#332945', '#736086', 'hat'],
-    ['#f475ac', '#fff6a5', '#ac3269', '#883d45', '#ce7649', 'bunny'],
-    ['#9760db', '#ffcc6e', '#553184', '#372840', '#70496a', 'bun'],
-    ['#fc662b', '#ffea90', '#b62724', '#493035', '#a55b48', 'leaf'],
-    ['#39c7ea', '#fff0a6', '#2165a2', '#3d2843', '#754163', 'buns'],
-  ];
+  // Coat, trim, shadow, hair or hood, highlights.
+  const styles = {
+    buns: ['#ed3e39', '#ffd14b', '#a81c34', '#43213a', '#884458'],
+    leaf: ['#28bc92', '#fff09b', '#126458', '#263448', '#486879'],
+    tiger: ['#ffac22', '#fff0b4', '#c94c16', '#f18916', '#ffd46b'],
+    hat: ['#557eff', '#ffdf58', '#2d469a', '#44315d', '#736086'],
+    bunny: ['#f475ac', '#fff6a5', '#ac3269', '#883d45', '#ce7649'],
+    bun: ['#9760db', '#ffcc6e', '#553184', '#624188', '#bc82ed'],
+    cat: ['#fb792c', '#fff5ca', '#c54824', '#ea6321', '#ffa535'],
+    dog: ['#fdf2d6', '#352838', '#403145', '#eab272', '#ffe0a2'],
+    chef: ['#fff8e9', '#f33c32', '#bab2c1', '#6f3832', '#b25932'],
+    panda: ['#313244', '#7adc67', '#1f1b34', '#fff9e6', '#c6c6dc'],
+  };
   const cap = [
     '    ########    ',
     '  ##hhhhhhhh##  ',
@@ -64,8 +66,16 @@ const walkers = (() => {
       '  cc       cc  ',
     ],
     bun: [' ### ', '#hHh#', '#hhh#', '#ttt#', ' ccc '],
-    leaf: ['##   ##', '#gg#gg#', ' #gGg# ', '   G   '],
-    bunny: [' ##     ## ', '#wt#   #tw#', '#wp#   #pw#', '#ww#   #ww#', ' ww     ww '],
+    leaf: ['####    ###', '#ggg#  #gg#', ' #Ggg##gG# ', '  ###GG##  ', '     G     '],
+    bunny: [
+      ' ##      ## ',
+      '#ww#    #ww#',
+      '#wp#    #pw#',
+      '#wp#    #pw#',
+      '#wp#    #pw#',
+      ' #ww####ww# ',
+      '  wwwwwwww  ',
+    ],
     tiger: [
       ' ###      ### ',
       '#ctc#    #ctc#',
@@ -74,13 +84,54 @@ const walkers = (() => {
       '  ccc##ccccc  ',
       '   cc#ccccc   ',
     ],
-    hat: ['   ###   ', '  #ttt#  ', ' ##ccc## ', '#ccctccc#', '#ttttttt#'],
+    hat: [
+      '           ####   ',
+      '        ###ccc#   ',
+      '       #ccccc#    ',
+      '      #ccctccd#   ',
+      '     #ccctttcd#   ',
+      '    #ccccctccdd#  ',
+      '  ##ddddddddddd## ',
+      ' #ccccccccccccccd#',
+      '##################',
+    ],
+    cat: [
+      ' ##          ## ',
+      '#cc#        #cc#',
+      '#cpc#      #cpc#',
+      '#cppc######cppc#',
+      '#ccchchcchchccc#',
+      ' ccchchcchchccc ',
+    ],
+    chef: [
+      '      ######      ',
+      '  ####wwwwww####  ',
+      ' #wwwwwwwwwwwwww# ',
+      '#wwwwwwwwwwwwwwwd#',
+      '#wwwwdwwwwwwdwwwd#',
+      ' #dwwdwwwwwwdwwd# ',
+      '  #wwwwwwwwwwww#  ',
+      '  #dddddddddddd#  ',
+      '  ##############  ',
+    ],
+    panda: [
+      ' ###        ### ',
+      '#####      #####',
+      '##### #### #####',
+      '####wwwwwwww####',
+      ' ##wwwwwwwwww## ',
+      ' #ww###ww###ww# ',
+      ' ww#H##ww#H##ww ',
+      ' www##w##w##www ',
+      '  wwwwwwwwwwww  ',
+    ],
   };
   function paintPerson(actor, facing, step, running) {
-    const signature = [facing, step, running].join();
+    const hat = actor.avatar;
+    const signature = [hat, facing, step, running].join();
     if (actor.pose === signature) return;
     actor.pose = signature;
-    const [coat, trim, shade, hair, shine, hat] = actor.style;
+    const [coat, trim, shade, hair, shine] = styles[hat];
     const colors = {
       '#': ink,
       c: coat,
@@ -116,7 +167,21 @@ const walkers = (() => {
     const stride = step === 1 ? 1 : step === 3 ? -1 : 0;
     const side = facing === 'left' || facing === 'right';
     const back = facing === 'up';
+    const pet = hat === 'dog' || hat === 'cat';
     const lift = stride ? (running ? 2 : 1) : 0;
+    if (pet) {
+      colors.s = hair;
+      colors.S = '#aa603d';
+      if (side || back)
+        sprite(side ? 2 : 4, 16 - lift + stride, [
+          ' ##   ',
+          '#ww#  ',
+          '#hh#  ',
+          '#hh###',
+          ' #hhhh',
+          '  ####',
+        ]);
+    }
     for (const dir of [-1, 1]) {
       const leg = dir * stride;
       const footX = side ? 10 + leg * (running ? 4 : 3) + dir : dir < 0 ? 7 : 13;
@@ -134,6 +199,9 @@ const walkers = (() => {
     ]);
     if (back) sprite(8, 17 - lift, ['cccccccc', 'cccctccc', 'ccctctcc', 'cccccccc']);
     if (side) sprite(8, 17 - lift, ['ccccccct', 'ccccccct', 'ccccccct']);
+    if (hat === 'dog')
+      sprite(8, 17 - lift, ['ttccttcc', 'ttccttcc', 'ccttcctt', 'ccttcctt', 'ttccttcc']);
+    if (hat === 'cat' && !back) sprite(8, 17 - lift, ['pppppppp', 'cccggccc', 'cccttccc']);
     for (const dir of [-1, 1]) {
       if (side && dir === 1) continue;
       const armX = side ? 8 - stride * (running ? 4 : 2) : dir < 0 ? 4 : 15;
@@ -148,13 +216,79 @@ const walkers = (() => {
     }
     const y = 4 - lift;
     sprite(4, y, cap);
-    sprite(4, y + 6, faces[side ? 'right' : facing]);
+    if (pet && !back) {
+      sprite(
+        4,
+        y + 6,
+        side
+          ? [
+              '#hhhhhhhhhhhhhH#',
+              '#hhhhhhhhh#whhh#',
+              '#hhhhhhhhh##hhh#',
+              '#hhhhhhhhh##www##',
+              '#hhhhhhhppwww####',
+              ' #hhhhhhwwwwwwww#',
+              '  ##hhhhhwwwww## ',
+              '    ##########   ',
+            ]
+          : [
+              '#hhhhhhhhhhhhhh#',
+              '#hhw#hhhhhhw#hh#',
+              '#hh##hhwwhh##hh#',
+              '#hh##wwwwww##hh#',
+              hat === 'dog' ? '#hppww####wwpph#' : '#hppwwwppwwwpph#',
+              ' #hwwww##wwwwh# ',
+              hat === 'dog' ? '  ##ww#pp#ww##  ' : '  ##ww#ww#ww##  ',
+              '    ########    ',
+            ],
+      );
+    } else sprite(4, y + 6, faces[side ? 'right' : facing]);
+    if (hat === 'dog') {
+      const ear = [
+        '   ### ',
+        '  #Hhh#',
+        ' #Hhhh#',
+        ' #hhSh#',
+        '#hhSSh#',
+        '#hhSS# ',
+        '#hShS# ',
+        '#hShS# ',
+        ' #SS#  ',
+        '  ##   ',
+      ];
+      sprite(side ? 5 : 0, y + 2 + (stride > 0 ? 1 : 0), ear);
+      if (!side) {
+        g.translate(24, 0);
+        g.scale(-1, 1);
+        sprite(0, y + 2 + (stride < 0 ? 1 : 0), ear);
+      }
+      g.restore();
+      return;
+    }
     const decoration = accessories[hat];
     const hatX = 12 - Math.floor(decoration[0].length / 2) + (side ? -1 : 0);
-    sprite(hatX, Math.max(0, y - (hat === 'bunny' ? 4 : hat === 'tiger' ? 1 : 2)), decoration);
+    const hatY = y - (decoration.length > 6 || hat === 'leaf' ? 4 : hat === 'tiger' ? 1 : 2);
+    sprite(hatX, hatY, decoration);
     if (hat === 'buns' || hat === 'bun') sprite(side ? 7 : 4, y + 4, [' t ', 'tct', ' t ']);
     if (hat === 'tiger') sprite(6, y + 4, ['cccc#cc#cccc', ' cttcttcttc ']);
+    if (hat === 'cat' && !back) {
+      sprite(side ? 10 : 1, y + 9, ['###', '  ##', '##']);
+      if (!side) sprite(19, y + 9, [' ###', '##', '  ##']);
+    }
+    if (hat === 'chef' && !back) sprite(10, y + 14, ['tt tt', ' ttt ', ' t t ']);
+    if (hat === 'bun') sprite(side ? 15 : 17, y + 2, [' p ', 'ptp', ' p ']);
     g.restore();
+  }
+
+  // Use the same sprite for the chooser, portraits and moving guests.
+  function portrait(avatar) {
+    const canvas = node('canvas', 'portrait');
+    canvas.width = 24;
+    canvas.height = 26;
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.dataset.avatar = avatar;
+    paintPerson({ avatar, g: canvas.getContext('2d') }, 'down', 0, false);
+    return canvas;
   }
 
   const layer = $('walkers'),
@@ -190,7 +324,6 @@ const walkers = (() => {
       button,
       label,
       g: canvas.getContext('2d'),
-      style: styles[seed % styles.length],
       phase: rand() * TAU,
       frequency: 0.7 + rand() * 0.6,
       angle: null,
@@ -223,9 +356,13 @@ const walkers = (() => {
         actor.button.remove();
         actors.delete(id);
       }
-    for (const [id, nick] of members) {
+    for (const [id, { nick, avatar }] of members) {
       if (!actors.has(id)) actors.set(id, create(id));
       const a = actors.get(id);
+      if (a.avatar !== avatar) {
+        a.avatar = avatar;
+        a.button.dataset.avatar = avatar;
+      }
       if (a.label.textContent !== nick) {
         a.label.textContent = nick;
         a.button.setAttribute('aria-label', nick + '，点一下让小人跑开');
@@ -334,6 +471,7 @@ const walkers = (() => {
     });
   }
   return {
+    portrait,
     resize,
     sync,
     draw,

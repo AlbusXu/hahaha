@@ -213,6 +213,28 @@ const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
 const storedId = storage.get('player.' + roomKey);
 const playerId = hexRE.test(storedId || '') ? storedId : uid(8);
 storage.set('player.' + roomKey, playerId);
+// Send stable keys, so two versions can order the picker differently.
+const avatarNames = {
+  dog: '格子狗',
+  cat: '小橘猫',
+  buns: '小福星',
+  leaf: '小豆芽',
+  tiger: '虎头仔',
+  hat: '星星巫',
+  bunny: '桃桃兔',
+  bun: '紫薯丸',
+  chef: '小厨神',
+  panda: '糯米熊',
+};
+const avatarKeys = Object.keys(avatarNames);
+const legacyLooks = ['buns', 'leaf', 'tiger', 'hat', 'bunny', 'bun', 'cat', 'dog'];
+function avatarFor(id, choice) {
+  // Old clients picked one of eight costumes from the player ID.
+  return avatarKeys.includes(choice)
+    ? choice
+    : legacyLooks[parseInt(id.slice(0, 8), 16) % legacyLooks.length];
+}
+let avatarId = avatarFor(playerId, storage.get('avatar') || (!admitted && pick(avatarKeys)));
 const knownNames = new Map();
 function rememberPlayer(id, nick) {
   if (!id || knownNames.get(id) === nick) return;
@@ -458,24 +480,27 @@ window.addEventListener('storage', (e) => {
       merge(JSON.parse(e.newValue), true);
     } catch {}
 });
-function rename(n) {
+function rename(n, choice = avatarId) {
   nameTag = clean(n, 8) || nameTag;
+  avatarId = avatarFor(playerId, choice);
   storage.set('nick', nameTag);
+  storage.set('avatar', avatarId);
   storage.set('nick-confirmed', 'yes');
   wire.send('hi');
 }
 // Presence is per diner, even if a second tab has its own MQTT connection.
 function presentDiners() {
   const result = new Map();
-  if (admitted) result.set(playerId, nameTag);
+  if (admitted) result.set(playerId, { nick: nameTag, avatar: avatarId });
   for (const [tab, guest] of guests) {
     const id = guest.pid || tab;
-    if (guest.active && id !== playerId) result.set(id, guest.nick);
+    if (guest.active && id !== playerId)
+      result.set(id, { nick: guest.nick, avatar: avatarFor(id, guest.avatar) });
   }
   return result;
 }
 function people() {
-  return [...presentDiners().values()];
+  return [...presentDiners().values()].map((p) => p.nick);
 }
 // Keep a local wall-clock deadline across suspends and page reloads.
 // Only the remaining duration travels between devices with different clocks.
@@ -628,6 +653,7 @@ const wire = (() => {
         from: me,
         pid: playerId,
         nick: nameTag,
+        avatar: avatarId,
         type,
         digest,
         rows,
@@ -674,6 +700,7 @@ const wire = (() => {
         from,
         pid,
         nick,
+        avatar,
         rows,
         digest: other,
         active,
@@ -713,6 +740,7 @@ const wire = (() => {
       guests.set(from, {
         pid: who,
         nick,
+        avatar,
         seen: Date.now(),
         active: active !== false,
         canDraw: Array.isArray(tick),
