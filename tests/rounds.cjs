@@ -34,7 +34,7 @@ function table(storage = new Map()) {
   });
   const run = (s) => vm.runInContext(s, world);
   run(code);
-  run('nameTag="测试客人";admitted=true;ready=true;supper.start();supper.connection(true);');
+  run('nameTag ||= "测试客人";admitted=true;ready=true;supper.start();supper.connection(true);');
   return {
     world,
     run,
@@ -258,6 +258,68 @@ assert.equal(race.run('leaderboard("add").length'), 0);
 console.log(
   'PASS nickname gate, ranks, manual and auto eats, concurrent taps, repeated sync, rename and ties',
 );
+
+// Mix pre-ID and current actions, then rename without taking another action.
+const diner = table();
+diner.run(`
+  rename('小汤圆');
+  const old = {id:'1122334455667788',n:'羊肉',p:1,a:'小汤圆',b:1,v:1,
+    u:'7777777777777777',by:'小汤圆',op:'add'};
+  const draw = {...plates()[0],op:'del',u:'3333333333333333',v:2,by:'小汤圆',turn:1,at:Date.now()};
+  merge([old, draw],false,true);
+  change('eat',change('add','鸡蛋',0));
+  rename('大汤圆');
+  change('eat',change('add','鸡汤',2));
+`);
+const staleNames = diner.run('JSON.stringify(sharedProfiles())');
+diner.run("rename('小汤圆');rename('锅烧大王')");
+const stableId = diner.run('playerId');
+const assertSingle = (client) => {
+  for (const kind of ['add', 'eat']) {
+    const board = JSON.parse(client.run(`JSON.stringify(leaderboard('${kind}'))`));
+    assert.deepEqual(board, [{ key: stableId, name: '锅烧大王', count: 3, rank: 1 }]);
+  }
+  assert.equal(client.run('new Set(activity().map(row=>row.who)).size'), 1);
+};
+assertSingle(diner);
+const back = table(diner.storage);
+assertSingle(back);
+const late = table();
+late.world.dishes = back.run('JSON.stringify(changes)');
+late.world.names = back.run('JSON.stringify(sharedProfiles())');
+late.world.stale = staleNames;
+late.run(`
+  merge(JSON.parse(dishes)); importProfiles(JSON.parse(names));
+  merge(JSON.parse(dishes)); importProfiles(JSON.parse(stale));
+`);
+assertSingle(late);
+late.run("rename('锅烧大王');change('eat',change('add','牛奶',1))");
+for (const kind of ['add', 'eat']) {
+  assert.equal(late.run(`leaderboard('${kind}').map(row=>row.count).join()`), '3,1');
+  assert.equal(late.run(`leaderboard('${kind}')[0].key`), stableId);
+  assert.equal(late.run(`leaderboard('${kind}')[1].key===playerId`), true);
+}
+// A disputed old nickname must never be credited to either namesake by guess.
+late.run("rename('小汤圆')");
+assert.equal(late.run('activity().filter(row=>!row.who).length'), 2);
+assert.equal(late.run('activity().filter(row=>row.who===playerId).length'), 2);
+console.log('PASS legacy scores, repeated renames, reload, late and stale sync, and namesakes');
+
+// A legacy draw is written by the coordinator, who may not have eaten.
+const mixed = table();
+mixed.run(`
+  rename('小白');
+  const first = {id:'0123456789abcdef',n:'鱼',p:0,a:'旧名',b:1,v:1,
+    u:'1234567812345678',by:'旧名',op:'add'};
+  merge([first,{...first,id:'fedcba9876543210',b:2,v:2,a:'小白',by:'小白'},
+    {...plates()[0],op:'del',u:first.u,v:3,by:'小黑',turn:1,at:Date.now()}]);
+  rename('白糖');
+`);
+assert.equal(mixed.run('leaderboard("add").length'), 1);
+assert.equal(mixed.run('leaderboard("add")[0].count'), 2);
+assert.equal(mixed.run('leaderboard("eat")[0].name'), '小黑');
+assert.equal(mixed.run('activity().filter(row=>row.who===playerId).length'), 2);
+console.log('PASS legacy tab renames and independent automatic eaters');
 
 // The journal keeps serving time and outcome separate, including across a resync.
 const journal = table();

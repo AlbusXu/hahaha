@@ -210,9 +210,21 @@ window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
 // A browser keeps a separate player identity per table. MQTT still uses a fresh tab ID.
-const storedId = storage.get('player.' + roomKey);
-const playerId = hexRE.test(storedId || '') ? storedId : uid(8);
-storage.set('player.' + roomKey, playerId);
+function getPlayerId() {
+  const key = 'player.' + roomKey;
+  let id = storage.get(key);
+  // Some embedded browsers keep only tab storage across a reload.
+  try {
+    if (!hexRE.test(id || '')) id = sessionStorage.getItem('feast2.' + key);
+  } catch {}
+  if (!hexRE.test(id || '')) id = uid(8);
+  storage.set(key, id);
+  try {
+    sessionStorage.setItem('feast2.' + key, id);
+  } catch {}
+  return id;
+}
+const playerId = getPlayerId();
 // Send stable keys, so two versions can order the picker differently.
 const avatarNames = {
   dog: '格子狗',
@@ -235,18 +247,6 @@ function avatarFor(id, choice) {
     : legacyLooks[parseInt(id.slice(0, 8), 16) % legacyLooks.length];
 }
 let avatarId = avatarFor(playerId, storage.get('avatar') || (!admitted && pick(avatarKeys)));
-const knownNames = new Map();
-function rememberPlayer(id, nick) {
-  if (!id || knownNames.get(id) === nick) return;
-  knownNames.set(id, nick);
-  storage.set('alias.' + roomKey + '.' + id, nick);
-  if (ready) drawJournal();
-}
-function playerName(id, fallback) {
-  if (!id) return fallback;
-  if (id === playerId) return nameTag;
-  return knownNames.get(id) || clean(storage.get('alias.' + roomKey + '.' + id), 8) || fallback;
-}
 const records = new Map(),
   meals = new Map(),
   eaten = new Map(),
@@ -256,6 +256,60 @@ let turn = 0,
   digest = '',
   changes = [],
   ready = false;
+// Names change independently of dishes. Keep the most recent profile and the
+// names used on this table, including when its owner has already left.
+const profiles = new Map();
+const profilesKey = 'profiles.' + roomKey;
+let scoreCache;
+function rememberPlayer(id, nick, rev = 0, aliases = [], direct = false) {
+  if (
+    typeof id !== 'string' ||
+    !hexRE.test(id) ||
+    !nick ||
+    nick !== clean(nick, 8) ||
+    !Number.isSafeInteger(rev) ||
+    rev < 0 ||
+    !Array.isArray(aliases)
+  )
+    return false;
+  const old = profiles.get(id);
+  if (old && old.nick === nick && old.rev === rev && !aliases.length) return false;
+  const previous = old?.nick || clean(storage.get('alias.' + roomKey + '.' + id), 8);
+  const names = new Set(old?.aliases);
+  if (previous) names.add(previous);
+  for (const name of aliases.slice(0, 64)) if (name && name === clean(name, 8)) names.add(name);
+  if (old && (old.rev > rev || (old.rev === rev && !direct))) {
+    names.add(nick);
+    nick = old.nick;
+    rev = old.rev;
+  }
+  names.delete(nick);
+  if (old && old.nick === nick && old.rev === rev && old.aliases.length === names.size) return false;
+  profiles.set(id, { id, nick, rev, aliases: [...names].slice(-64) });
+  scoreCache = null;
+  return true;
+}
+function importProfiles(rows, restoring = false) {
+  if (!Array.isArray(rows) || rows.length > 1000) return false;
+  let changed = false;
+  for (const p of rows) {
+    if (!p || (!restoring && p.id === playerId)) continue;
+    if (rememberPlayer(p.id, p.nick, p.rev, p.aliases)) changed = true;
+  }
+  return changed;
+}
+function saveProfiles() {
+  storage.set(profilesKey, JSON.stringify([...profiles.values()]));
+}
+function ownProfile(nick, previous) {
+  const old = profiles.get(playerId);
+  const rev = old?.nick === nick ? old.rev : Math.max(Date.now(), (old?.rev || 0) + 1);
+  if (rememberPlayer(playerId, nick, rev, previous ? [previous] : [], true)) saveProfiles();
+}
+try {
+  importProfiles(JSON.parse(storage.get(profilesKey)), true);
+} catch {}
+if (admitted) ownProfile(nameTag);
 const palette = [0, 1, 2, 3, 6, 4, 5, 3, 0, 2, 1, 5, 4, 0, 3, 2, 1, 6, 4, 0];
 MENU.forEach((n, i) => {
   const id = 's' + String(i).padStart(2, '0');
@@ -284,15 +338,38 @@ const mealHistory = () =>
   tableRows()
     .filter(isMeal)
     .sort((a, b) => b.v - a.v || b.at - a.at);
-// Reconstruct both the serve and the one winning outcome of each plate.
-// Preserve old rooms with no serving time and never invent a timestamp.
-function activity() {
+function playerName(id, fallback) {
+  if (!id) return fallback;
+  if (id === playerId) return nameTag;
+  return profiles.get(id)?.nick || scoreIndex().latest.get(id) || fallback;
+}
+// Rebuild identity links from the original evidence, never bake a nickname
+// guess into a dish. A second namesake can make that guess ambiguous later.
+function scoreIndex() {
+  if (scoreCache) return scoreCache;
+  const names = new Map(),
+    tabs = new Map(),
+    latest = new Map();
+  const legacyNames = new Set();
+  function link(map, key, id) {
+    if (!key || !id) return;
+    if (!map.has(key)) map.set(key, id);
+    else if (map.get(key) !== id) map.set(key, null);
+  }
+  for (const { id, nick, aliases } of profiles.values()) {
+    link(names, nick, id);
+    for (const name of aliases) link(names, name, id);
+  }
+  if (admitted) link(names, nameTag, playerId);
   const log = [];
   for (const d of tableRows()) {
     if (d.b > 0 && !d.id.startsWith('s')) {
+      const source = records.get(d.id);
+      const original = d.op === 'add' ? d : source?.op === 'add' ? source : null;
       log.push({
         kind: 'add',
-        who: d.owner,
+        who: d.owner || source?.owner || original?.actor,
+        tab: original?.u,
         by: d.a,
         n: d.n,
         at: d.bornAt || (d.op === 'add' ? d.at : null),
@@ -304,6 +381,8 @@ function activity() {
       log.push({
         kind: 'eat',
         who: d.actor,
+        // For an automatic draw the writer is the host, not necessarily the eater.
+        tab: d.turn ? undefined : d.u,
         by: d.by,
         n: d.n,
         at: d.at,
@@ -313,7 +392,40 @@ function activity() {
       });
     }
   }
-  return log.sort((a, b) => b.v - a.v || (b.at || 0) - (a.at || 0) || b.id.localeCompare(a.id));
+  log.sort((a, b) => b.v - a.v || (b.at || 0) - (a.at || 0) || b.id.localeCompare(a.id));
+  for (const row of log) {
+    if (!row.who) legacyNames.add(row.by);
+    link(tabs, row.tab, row.who);
+    link(names, row.by, row.who);
+    if (row.who && !latest.has(row.who)) latest.set(row.who, row.by);
+  }
+  // Pre-ID versions kept a tab ID across renames. Bridge that history only
+  // when the tab has a single candidate and no explicit identity of its own.
+  const legacyTabs = new Map();
+  for (const row of log) {
+    if (row.tab && !tabs.has(row.tab)) link(legacyTabs, row.tab, names.get(row.by));
+  }
+  for (const row of log) {
+    if (!row.who) link(names, row.by, tabs.get(row.tab) || legacyTabs.get(row.tab));
+  }
+  for (const row of log) {
+    row.who ||= tabs.get(row.tab) || legacyTabs.get(row.tab) || names.get(row.by) || undefined;
+  }
+  scoreCache = { log, latest, legacyNames };
+  return scoreCache;
+}
+function activity() {
+  return scoreIndex().log;
+}
+function sharedProfiles() {
+  // Only relay former names already present in a legacy score on this table.
+  const { legacyNames, latest } = scoreIndex();
+  const rows = [];
+  for (const p of profiles.values()) {
+    const aliases = p.aliases.filter((n) => legacyNames.has(n));
+    if (latest.has(p.id) || aliases.length || legacyNames.has(p.nick)) rows.push({ ...p, aliases });
+  }
+  return rows;
 }
 function leaderboard(kind) {
   const scores = new Map();
@@ -323,10 +435,7 @@ function leaderboard(kind) {
     row.count++;
     scores.set(key, row);
   }
-  for (const d of tableRows()) {
-    if (kind === 'add' && d.b > 0 && !d.id.startsWith('s')) count(d.owner, d.a);
-    if (kind === 'eat' && isMeal(d)) count(d.actor, d.by);
-  }
+  for (const row of activity()) if (row.kind === kind) count(row.who, row.by);
   const rows = [...scores.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   rows.forEach((row, i) => (row.rank = i && rows[i - 1].count === row.count ? rows[i - 1].rank : i + 1));
   return rows;
@@ -377,6 +486,7 @@ function wins(d, old) {
   return d.v > old.v || (d.v === old.v && d.u > old.u);
 }
 function saveState() {
+  scoreCache = null;
   // Preserve the source plate independently. When simultaneous leaders disagree,
   // only the winning event for this turn is allowed to hide a dish.
   changes = [...records.values()]
@@ -410,7 +520,8 @@ function merge(arr, live = false, restoring = false) {
       row.archived = true;
     }
     if (op === 'paint' && live) continue;
-    if (d.owner) row.owner = d.owner;
+    const originalOwner = d.owner || (op === 'add' ? d.actor : records.get(id)?.owner);
+    if (originalOwner) row.owner = originalOwner;
     if (d.actor) row.actor = d.actor;
     if (d.ate) row.ate = true;
     if (Number.isSafeInteger(d.bornAt) && d.bornAt > 0 && d.bornAt < 8640000000000000)
@@ -452,6 +563,14 @@ function merge(arr, live = false, restoring = false) {
 try {
   merge(JSON.parse(storage.get(roomKey)), false, true);
 } catch {}
+// Carry over the last nickname seen by the previous client, even for a diner
+// who is no longer connected. Any versioned profile will supersede it.
+const savedPlayers = new Set(changes.flatMap((d) => [d.owner, d.actor]));
+for (const id of savedPlayers) {
+  if (!id || id === playerId || profiles.has(id)) continue;
+  const nick = clean(storage.get('alias.' + roomKey + '.' + id), 8);
+  if (nick) rememberPlayer(id, nick);
+}
 saveState();
 function change(op, d, p) {
   if (!admitted || (op !== 'add' && op !== 'eat')) return;
@@ -481,7 +600,9 @@ window.addEventListener('storage', (e) => {
     } catch {}
 });
 function rename(n, choice = avatarId) {
+  const previous = nameTag;
   nameTag = clean(n, 8) || nameTag;
+  ownProfile(nameTag, previous);
   avatarId = avatarFor(playerId, choice);
   storage.set('nick', nameTag);
   storage.set('avatar', avatarId);
@@ -675,13 +796,15 @@ const wire = (() => {
     supper.connection(next === 'online');
     onStatus(mode);
   }
-  async function seal(type, rows) {
+  async function seal(type, rows, includeNames) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = enc.encode(
       JSON.stringify({
         from: me,
         pid: playerId,
         nick: nameTag,
+        nameRev: profiles.get(playerId)?.rev,
+        names: includeNames ? sharedProfiles() : undefined,
         avatar: avatarId,
         walk: type === 'hi' || type === 'here' ? walkers.snapshot() : undefined,
         type,
@@ -698,10 +821,10 @@ const wire = (() => {
     payload.set(sealed, 12);
     return payload;
   }
-  async function send(type, rows) {
+  async function send(type, rows, includeNames = type === 'hi' || type === 'state') {
     if (!client?.connected || mode !== 'online') return;
     try {
-      const payload = await seal(type, rows);
+      const payload = await seal(type, rows, includeNames);
       if (payload && client.connected)
         client.publish(topic + '/live', payload, { qos: 0, retain: false });
     } catch {}
@@ -730,6 +853,8 @@ const wire = (() => {
         from,
         pid,
         nick,
+        nameRev,
+        names,
         avatar,
         walk,
         rows,
@@ -771,10 +896,15 @@ const wire = (() => {
       if (!['hi', 'here', 'move', 'state'].includes(type)) return;
       const fresh = !guests.has(from);
       const who = typeof pid === 'string' && hexRE.test(pid) ? pid : undefined;
-      rememberPlayer(who, nick);
+      const updated = who !== playerId && rememberPlayer(who, nick, nameRev, [], true);
+      const learned = importProfiles(names);
+      if (updated || learned) {
+        saveProfiles();
+        refreshActivity();
+      }
       guests.set(from, {
         pid: who,
-        nick,
+        nick: playerName(who, nick),
         avatar,
         seen: Date.now(),
         active: active !== false,
@@ -785,7 +915,7 @@ const wire = (() => {
       if (walk && active === true) receiveWalk(guests.get(from), who, walk);
       if (type === 'move' || type === 'state') merge(rows, type === 'move');
       if (active) supper.align(tick);
-      if (type === 'hi' || (fresh && type !== 'here')) send('here');
+      if (type === 'hi' || (fresh && type !== 'here')) send('here', undefined, true);
       if (other !== digest || (Array.isArray(tick) && tick[0] !== turn)) sync();
       else if (type === 'state') {
         clearTimeout(syncTimer);

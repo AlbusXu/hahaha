@@ -319,7 +319,6 @@ function onStatus(mode) {
           : '本地试玩';
   walkers.sync();
   if (modal === 'people') renderPeople();
-  if (modal === 'rank' && boardSignature !== rankSignature()) drawBoard();
 }
 function renderPeople() {
   root.replaceChildren();
@@ -403,7 +402,7 @@ function refreshProfile() {
   $('myIcon').replaceChildren(walkers.portrait(avatarId));
   $('myPortrait').replaceChildren(walkers.portrait(avatarId));
   walkers.sync();
-  drawJournal();
+  refreshActivity();
   if (modal === 'people') renderPeople();
 }
 // Keep one browser's tabs from announcing different outfits on each heartbeat.
@@ -412,6 +411,7 @@ window.addEventListener('storage', (event) => {
   const nick = clean(storage.get('nick'), 8) || nameTag;
   const choice = avatarFor(playerId, storage.get('avatar'));
   if (nameTag === nick && avatarId === choice) return;
+  ownProfile(nick, nameTag);
   nameTag = nick;
   avatarId = choice;
   refreshProfile();
@@ -663,7 +663,7 @@ function announcement(d) {
     return line;
   }
   line.append(
-    node('strong', '', d.by),
+    node('strong', '', playerName(d.who, d.by)),
     document.createTextNode(d.kind === 'eat' ? ' 吃掉了 ' : ' 端上了 '),
     node('b', '', d.n),
   );
@@ -828,9 +828,8 @@ function drawJournal() {
   }
   log.replaceChildren(frag);
 }
-function onDishes(deltas, live, meal) {
-  const last = deltas[deltas.length - 1];
-  // Derive the ticker and journal from the same two actions, including after a reconnect.
+// A nickname update may also resolve previously anonymous activity.
+function refreshActivity(newDish = false) {
   events = activity()
     .concat(
       plates()
@@ -838,17 +837,26 @@ function onDishes(deltas, live, meal) {
         .map((d) => ({ kind: 'add', by: d.a, n: d.n })),
     )
     .slice(0, 50);
+  if (newDish) feedIndex = 0;
+  const current = events[feedIndex % Math.max(1, events.length)];
+  if (
+    newDish ||
+    (current && $('feed').querySelector('strong')?.textContent !== playerName(current.who, current.by))
+  )
+    ticker();
+  if (modal === 'rank' && boardSignature !== rankSignature()) drawBoard();
+  drawJournal();
+}
+function onDishes(deltas, live, meal) {
+  const last = deltas[deltas.length - 1];
   layout(live && last.op === 'add' ? last.id : null);
-  feedIndex = 0;
-  ticker();
   if (editing && removed(editing)) {
     const wasEaten = isMeal(finalDish(editing));
     close();
     if (!meal) toast(wasEaten ? '这道菜已经被吃掉了' : '这道菜已经不在桌上了');
   }
   if (modal === 'list') drawMenu();
-  if (modal === 'rank') drawBoard();
-  drawJournal();
+  refreshActivity(true);
 }
 function enter() {
   admitted = true;
