@@ -4,6 +4,7 @@
   font-display: swap;
 }
 :root {
+  --hall: url('hall.webp');
   --pixel: Feast, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --ink: #411e29;
   --rim: #251120;
@@ -60,7 +61,7 @@ body::before {
   inset: -15px;
   background:
     linear-gradient(#140e23a6, #220d1bb3),
-    url('hall.webp') center/cover;
+    var(--hall) center/cover;
   filter: blur(10px);
   z-index: -1;
 }
@@ -162,7 +163,7 @@ main::before,
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #521425 url('hall.webp') center top/100% 100% no-repeat;
+  background: #521425 var(--hall) center top/100% 100% no-repeat;
   image-rendering: pixelated;
 }
 header,
@@ -326,14 +327,34 @@ h1,
   inset: 0;
   touch-action: none;
   overflow: hidden;
-  cursor: grab;
+  cursor: pointer;
+}
+/* Align the back of the floor with the upper limit of the walkers' feet. */
+#stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--hall) center calc(64% + var(--person) + 16px) / 100% 200% no-repeat;
+  image-rendering: pixelated;
+  -webkit-mask-image: linear-gradient(black 50%, transparent);
+  mask-image: linear-gradient(black 50%, transparent);
+}
+#footpath {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 #stage.drag {
   cursor: grabbing;
 }
 #table {
   position: absolute;
-  top: 50%;
+  top: calc(50% + 9px);
+  cursor: grab;
   left: 50%;
   transform: translate(-50%, -50%);
   border-radius: 50%;

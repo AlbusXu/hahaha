@@ -292,11 +292,13 @@ const walkers = (() => {
   }
 
   const layer = $('walkers'),
+    guide = $('footpath'),
     actors = new Map();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let width = 0,
     height = 0,
     size = 36,
+    walkSequence = 0,
     previousFrame = 0,
     orderedActors = [];
   const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -304,9 +306,13 @@ const walkers = (() => {
   function resize(w, h) {
     width = w;
     height = h;
-    size = Math.round(Math.max(27, Math.min(46, w * 0.102, h * 0.105)));
-    layer.style.setProperty('--person', size + 'px');
-    return Math.max(100, Math.min(w - size - 20, h - 2 * size - 19, 730));
+    size = Math.round(Math.max(26, Math.min(46, w * 0.096, h * 0.1)));
+    layer.parentElement.style.setProperty('--person', size + 'px');
+    if (guide.width !== w || guide.height !== h) {
+      guide.width = w;
+      guide.height = h;
+    }
+    return Math.max(80, Math.min(w - 2 * size - 6, h - 2 * size - 26, 730));
   }
   function create(id) {
     const button = node('button', 'walker' + (id === playerId ? ' self' : ''));
@@ -327,6 +333,8 @@ const walkers = (() => {
       phase: rand() * TAU,
       frequency: 0.7 + rand() * 0.6,
       angle: null,
+      reach: 0,
+      trip: null,
       steps: 0,
       dir: 1,
       run: null,
@@ -382,8 +390,73 @@ const walkers = (() => {
     if (!a || document.hidden) return false;
     const now = performance.now();
     if (a.run && now - a.run.start < 260) return false;
-    a.run = { start: now, dir, from: a.angle };
+    a.trip = null;
+    a.run = { start: now, dir, from: a.angle === null ? null : [a.angle, a.reach] };
     return true;
+  }
+
+  const rest = 3000;
+  function walkTo(x, y, radius, panX, panY) {
+    const a = actors.get(playerId);
+    if (!a || a.angle === null || !width || !height || Math.hypot(x, y) <= radius) return false;
+    const floor = diningFloor(width, height, size, radius);
+    const from = [a.angle, a.reach],
+      to = floor.destination(x, y, panX, panY);
+    if (!to) {
+      toast('这里站不下，试试缩小餐桌');
+      return false;
+    }
+    const length = floor.route(from, to).length;
+    const duration = Math.round(clamp((1000 * length) / (size * 5.6), 160, 4000));
+    const trip = { from, to, duration, seq: ++walkSequence };
+    a.run = null;
+    a.trip = { ...trip, start: performance.now(), local: true };
+    wire.send('walk', trip);
+    return true;
+  }
+  function follow(id, trip) {
+    const a = actors.get(id);
+    if (!a) return;
+    a.run = null;
+    a.trip = { ...trip, start: performance.now() - (trip.age || 0) };
+  }
+  function snapshot() {
+    const trip = actors.get(playerId)?.trip;
+    if (!trip?.local) return;
+    const age = Math.round(performance.now() - trip.start);
+    if (age < trip.duration + rest) {
+      const { from, to, duration, seq } = trip;
+      return { from, to, duration, seq, age };
+    }
+  }
+  // Only the player steering sees the golden path and landing mark.
+  function showPath(path, progress, cx, cy) {
+    if (guide.hidden) guide.hidden = false;
+    const g = guide.getContext('2d');
+    g.clearRect(0, 0, width, height);
+    function pixel(point, x, y, w, h, color) {
+      g.fillStyle = color;
+      g.fillRect(Math.round(cx + point.x) + x, Math.round(cy + point.y) + y, w, h);
+    }
+    if (!calm.matches) {
+      for (let d = 16; d < (1 - progress) * path.length - size / 2; d += 15) {
+        const point = path.at(1 - d / path.length);
+        pixel(point, -2, -2, 5, 5, '#55122b');
+        pixel(point, -1, -1, 3, 3, '#ffde6c');
+      }
+    }
+    const goal = path.at(1);
+    for (const [x, y] of [
+      [-9, -2],
+      [5, -2],
+      [-2, -9],
+      [-2, 5],
+      [-2, -2],
+    ]) {
+      pixel(goal, x - 1, y - 1, 6, 7, '#621826');
+      pixel(goal, x, y, 4, 4, '#ffcd38');
+      pixel(goal, x, y, 4, 2, '#fff7b5');
+    }
   }
 
   // Shared room phase and per-player waves produce the same wander on phones
@@ -420,55 +493,91 @@ const walkers = (() => {
     previousFrame = now;
     const time = Date.now() / 1000;
     const cx = width / 2 + panX,
-      cy = height / 2 + panY;
+      cy = height / 2 + panY + 9;
+    const floor = diningFloor(width, height, size, radius);
+    let showingPath = false;
     const count = orderedActors.length;
     orderedActors.forEach((a, index) => {
-      const goal = stroll(a, index, count, time);
-      let angle = a.angle;
-      if (angle === null || elapsed > 1300) angle = goal;
+      const goal = wrap(stroll(a, index, count, time));
+      if (a.angle === null) a.angle = goal;
+      const before = floor.position(a.angle, a.reach);
       const run = a.run;
-      const progress = run ? (now - run.start) / 820 : 1;
-      const running = progress < 1;
-      if (running) {
-        if (run.from === null) run.from = angle;
-        angle = run.from + run.dir * 1.24 * (1 - Math.pow(1 - progress, 1.6));
+      const trip = a.trip;
+      let walking = false,
+        waiting = false;
+      if (run) {
+        if (!run.from) run.from = [a.angle, a.reach];
+        const end = [wrap(run.from[0] + run.dir * 1.24), 0];
+        const route = floor.route(run.from, end);
+        const progress = clamp((now - run.start) / 820, 0, 1);
+        const point = route.at(1 - Math.pow(1 - progress, 1.6));
+        [a.angle, a.reach] = floor.project(point.x, point.y);
+        if (progress >= 1) a.run = null;
+      } else if (trip && now - trip.start < trip.duration + rest) {
+        const progress = clamp((now - trip.start) / trip.duration, 0, 1);
+        walking = progress < 1;
+        waiting = !walking;
+        if (walking) {
+          const route = floor.route(trip.from, trip.to);
+          const point = route.at(progress);
+          [a.angle, a.reach] = floor.project(point.x, point.y);
+          if (a.id === playerId) {
+            showPath(route, progress, cx, cy);
+            showingPath = true;
+          }
+        } else [a.angle, a.reach] = trip.to;
       } else {
-        a.run = null;
-        const gap = wrap(goal - angle);
-        const travel = dt * (now < a.settleUntil ? 3.2 : 0.52);
-        angle += clamp(gap, -travel, travel);
+        a.trip = null;
+        if (elapsed > 1300) {
+          a.angle = goal;
+          a.reach = 0;
+        } else if (a.reach > 0) {
+          const room = floor.limit(a.angle) - floor.inner;
+          a.reach = Math.max(0, a.reach - (dt * size * 2) / Math.max(1, room));
+        } else {
+          const travel = dt * (now < a.settleUntil ? 3.2 : 0.52);
+          a.angle = wrap(a.angle + clamp(wrap(goal - a.angle), -travel, travel));
+        }
       }
-      const move = a.angle === null ? 0 : wrap(angle - a.angle);
-      if (Math.abs(move) > 0.0001) a.dir = Math.sign(move);
-      a.angle = wrap(angle);
-      const co = Math.cos(angle),
-        si = Math.sin(angle);
-      const dx = -si * a.dir,
-        dy = co * a.dir;
-      const facing = Math.abs(dx) > 0.63 ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-      const lane = 2.6 * Math.sin(time * 1.3 + a.phase);
-      const rx = Math.min(radius + size * 0.44 + lane, Math.max(radius, width / 2 - size * 0.53 - 2));
-      const ry = Math.min(radius + size * 0.65 + lane, Math.max(radius, height / 2 - size * 0.5 - 11));
-      const x = cx + co * rx;
-      const y = cy + si * ry + 9;
+      const running = !!a.run;
+      const point = floor.position(a.angle, a.reach);
+      const x = cx + point.x,
+        y = cy + point.y;
+      const vx = point.x - before.x,
+        vy = point.y - before.y;
+      const distance = Math.hypot(vx, vy);
+      const dx = vx / (distance || 1),
+        dy = vy / (distance || 1);
+      if (distance > 0.03) {
+        const turn = Math.cos(a.angle) * dy - Math.sin(a.angle) * dx;
+        if (Math.abs(turn) > 0.01) a.dir = Math.sign(turn);
+        a.facing = Math.abs(dx) > 0.63 ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      }
       // Wrap long names at the sides. On zoom the tag leaves with its owner.
-      const flank = a.halfTag > 33 && Math.abs(co) > 0.68;
+      const flank = a.halfTag > 33 && y > size / 2 + 36 && Math.abs(Math.cos(a.angle)) > 0.68;
       a.label.classList.toggle('flank', flank);
       const halfTag = flank ? 33 : a.halfTag;
       const shift = clamp(x, halfTag + 2, width - halfTag - 2) - x;
       a.label.style.left = Math.round(size / 2 + clamp(shift, -halfTag, halfTag)) + 'px';
-      a.steps += (Math.abs(move) * (rx + ry)) / 2 / (running ? 12 : 5);
-      const step = calm.matches || (!running && Math.abs(move) < 0.0005) ? 0 : Math.floor(a.steps) % 4;
-      paintPerson(a, facing, step, running);
+      a.steps += distance / (running || walking ? 12 : 5);
+      const step = calm.matches || distance < 0.04 || waiting ? 0 : Math.floor(a.steps) % 4;
+      paintPerson(a, waiting ? 'down' : a.facing || 'down', step, running);
+      a.button.classList.toggle('walking', walking);
+      a.button.classList.toggle('waiting', waiting);
       a.button.classList.toggle('running', running);
       a.button.style.transform =
         'translate3d(' + Math.round(x - size / 2) + 'px,' + Math.round(y - size / 2) + 'px,0)';
-      a.button.style.zIndex = running ? '2000' : String(Math.max(0, Math.round(y)));
+      a.button.style.zIndex = running
+        ? '2000'
+        : walking || waiting
+          ? '1900'
+          : String(Math.max(0, Math.round(y)));
       if (running && !calm.matches && now - a.dustAt > 80) {
         puff(x - dx * size * 0.25, y + size * 0.42 - dy * size * 0.25);
         a.dustAt = now;
       }
     });
+    if (!showingPath && !guide.hidden) guide.hidden = true;
   }
   return {
     portrait,
@@ -476,6 +585,9 @@ const walkers = (() => {
     sync,
     draw,
     dash,
+    walkTo,
+    follow,
+    snapshot,
     get margin() {
       return size + 4;
     },

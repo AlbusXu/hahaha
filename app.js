@@ -50,6 +50,7 @@ let scale = 1,
   base = 0,
   D = 0,
   autoFit = true,
+  hasWalked = false,
   ignoreTap = 0;
 function bound() {
   const maxX = autoFit ? 0 : Math.max(0, (D - stage.clientWidth) / 2 + walkers.margin),
@@ -126,7 +127,8 @@ function layout(freshId) {
       }, 450);
     }
   });
-  $('tip').innerHTML = icon('hand') + (D > space * 1.06 ? '拖动看全桌' : '点盘子吃菜');
+  $('tip').innerHTML =
+    icon('hand') + (D > space * 1.06 ? '拖动看全桌' : hasWalked ? '点盘子吃菜' : '点空地走动');
   $('smaller').disabled = scale <= 0.341;
   $('bigger').disabled = scale >= 2.49;
   paint();
@@ -206,11 +208,36 @@ stage.addEventListener('pointermove', (e) => {
   if (two && prev > 8) zoom((scale * distance()) / prev);
 });
 function endDrag(e) {
+  if (stage.classList.contains('drag')) ignoreTap = performance.now() + 275;
   pointers.delete(e.pointerId);
   if (!pointers.size) stage.classList.remove('drag');
 }
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
+stage.addEventListener('click', (e) => {
+  if (
+    !admitted ||
+    modal ||
+    e.target !== stage ||
+    e.button !== 0 ||
+    pointers.size ||
+    performance.now() < ignoreTap
+  )
+    return;
+  const rect = table.getBoundingClientRect();
+  if (
+    walkers.walkTo(
+      e.clientX - rect.left - rect.width / 2,
+      e.clientY - rect.top - rect.height / 2,
+      rect.width / 2,
+      panX,
+      panY,
+    )
+  ) {
+    hasWalked = true;
+    if (autoFit) $('tip').innerHTML = icon('hand') + '点盘子吃菜';
+  }
+});
 stage.addEventListener(
   'wheel',
   (e) => {
@@ -319,7 +346,9 @@ function renderPeople() {
       },
     ]);
   else actions(['邀请好友', invite]);
-  paragraph('金色名字是你。点一下桌边的小人，大家都能看见他跑开。');
+  paragraph(
+    '金色名字是你。点空地走过去，途中可以改道。到达后停 3 秒，再继续散步。点一下小人，大家都能看见他跑开。',
+  );
   paragraph(
     '临时联机用 EMQX 公共测试服务转发加密消息。拿到邀请链接的人都能改这桌菜。请使用昵称，不要填写隐私信息。全员离开后，建议由原玩家先打开恢复菜单。',
     'explain',

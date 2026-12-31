@@ -67,6 +67,32 @@ seats.run('guests.delete("a"); guests.get("b").active = false; guests.get("c").n
 assert.equal(seats.run('people().join()'), '测试客人,锅烧大王');
 console.log('PASS active diners, multiple tabs, namesakes, renaming and leaving');
 
+const walking = table();
+const targets = [];
+walking.world.walkers = { follow: (pid, trip) => targets.push([pid, trip.seq]) };
+walking.run(`
+  const diner = {active:true, pid:'1111111111111111'};
+  const route = {from:[1,0], to:[-0.5,1], duration:1000, seq:2};
+  receiveWalk(diner, playerId, route);
+  receiveWalk(diner, diner.pid, route);
+  receiveWalk(diner, diner.pid, {...route,age:2400});
+  receiveWalk(diner, diner.pid, {...route,seq:1});
+  for (const bad of [{to:[1,2]}, {from:[NaN,0]}, {duration:0}, {age:5000}])
+    receiveWalk(diner,diner.pid,{...route,seq:3,...bad});
+  receiveWalk(diner,diner.pid,{...route,seq:4,age:500});
+  diner.active=false;
+  receiveWalk(diner,diner.pid,{...route,seq:5});
+`);
+assert.deepEqual(targets, [
+  ['1111111111111111', 2],
+  ['1111111111111111', 4],
+]);
+assert.equal(walking.run('activity().length'), 0);
+assert.equal(walking.clock(), 60000);
+console.log(
+  'PASS movement ownership, invalid positions, late joining, out-of-order taps and duplicate heartbeats',
+);
+
 const looks = table();
 assert.equal(looks.run('avatarKeys.length'), 10);
 assert.equal(looks.run('avatarNames.dog + "," + avatarNames.cat'), '格子狗,小橘猫');

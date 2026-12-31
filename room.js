@@ -632,6 +632,35 @@ const supper = (() => {
   }
   return { start, connection, update, clock, align, active };
 })();
+// Accept only the sender's own destination. A stale heartbeat must not replay
+// a previous route after a change of direction or a dash.
+function receiveWalk(guest, pid, trip) {
+  const point = (p) =>
+    Array.isArray(p) &&
+    p.length === 2 &&
+    p.every(Number.isFinite) &&
+    Math.abs(p[0]) <= Math.PI &&
+    p[1] >= 0 &&
+    p[1] <= 1;
+  if (
+    !guest?.active ||
+    !pid ||
+    pid !== guest.pid ||
+    !trip ||
+    !Number.isSafeInteger(trip.seq) ||
+    trip.seq <= (guest.lastWalk || 0) ||
+    !point(trip.from) ||
+    !point(trip.to) ||
+    !Number.isInteger(trip.duration) ||
+    trip.duration < 160 ||
+    trip.duration > 4000 ||
+    (trip.age !== undefined &&
+      (!Number.isInteger(trip.age) || trip.age < 0 || trip.age > trip.duration + 3000))
+  )
+    return;
+  guest.lastWalk = trip.seq;
+  walkers.follow(pid, trip);
+}
 const wire = (() => {
   const enc = new TextEncoder(),
     dec = new TextDecoder();
@@ -654,6 +683,7 @@ const wire = (() => {
         pid: playerId,
         nick: nameTag,
         avatar: avatarId,
+        walk: type === 'hi' || type === 'here' ? walkers.snapshot() : undefined,
         type,
         digest,
         rows,
@@ -701,6 +731,7 @@ const wire = (() => {
         pid,
         nick,
         avatar,
+        walk,
         rows,
         digest: other,
         active,
@@ -721,7 +752,11 @@ const wire = (() => {
         status(mode);
         return;
       }
-      // A dash is ephemeral. It never enters the dish log, scores or room snapshots.
+      // Movement never enters the dish log, scores or room snapshots.
+      if (type === 'walk') {
+        if (active === true) receiveWalk(guests.get(from), pid, rows);
+        return;
+      }
       if (type === 'dash') {
         if (
           active === true &&
@@ -743,9 +778,11 @@ const wire = (() => {
         avatar,
         seen: Date.now(),
         active: active !== false,
+        lastWalk: active ? guests.get(from)?.lastWalk : undefined,
         canDraw: Array.isArray(tick),
       });
       status(mode);
+      if (walk && active === true) receiveWalk(guests.get(from), who, walk);
       if (type === 'move' || type === 'state') merge(rows, type === 'move');
       if (active) supper.align(tick);
       if (type === 'hi' || (fresh && type !== 'here')) send('here');
