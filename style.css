@@ -1148,6 +1148,63 @@ input::placeholder {
   --low: #ebb875;
   --edge: #c17b44;
 }
+.line .bun {
+  --icon: 28px;
+}
+.feedDish,
+.feedEmpty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.feedDish {
+  padding: 9px 12px;
+  background: #ffe1a4;
+  color: #722620;
+  box-shadow: inset 0 -3px #ecaf6b;
+  clip-path: var(--cut);
+  overflow-wrap: anywhere;
+}
+.feedDish .dot {
+  width: 36px;
+  flex: none;
+}
+.feedEmpty {
+  flex-direction: column;
+  --icon: 60px;
+  margin: 22px auto;
+}
+.feedHint {
+  font-size: 14px;
+  color: #88502f;
+  text-align: center;
+  margin: 14px 0 6px;
+}
+.feedRows {
+  overflow-y: auto;
+  max-height: 42dvh;
+  overscroll-behavior: contain;
+}
+.feedRows .row {
+  min-height: 62px;
+  padding-inline: 6px;
+}
+.feedRows .row:is(:active, :focus-visible) {
+  background: #ffe0a6;
+}
+.feedAction {
+  flex: none;
+  font: 16px var(--pixel);
+  color: #642622;
+  background: #ffbe42;
+  clip-path: var(--cut);
+  box-shadow:
+    inset 0 3px #ffe579,
+    inset 0 -4px #d67a29;
+  padding: 8px 14px 10px;
+}
 .sample {
   width: 112px;
   margin: 5px auto 14px;

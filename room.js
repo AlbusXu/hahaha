@@ -206,7 +206,7 @@ const roomKey = getRoom(),
       ? 'https://albusxu.github.io/hahaha/'
       : location.origin + location.pathname;
 // Refresh cached previews while keeping the room key out of HTTP requests.
-const shareLink = linkBase + '?v=share16#t=' + roomKey;
+const shareLink = linkBase + '?v=feed17#t=' + roomKey;
 window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
@@ -382,8 +382,10 @@ function scoreIndex() {
       log.push({
         kind: 'eat',
         who: d.actor,
-        // For an automatic draw the writer is the host, not necessarily the eater.
+        // A draw is written by the host. A feeding is written by the giver.
         tab: d.turn ? undefined : d.u,
+        feeder: d.feeder,
+        fedBy: d.fedBy,
         by: d.by,
         n: d.n,
         at: d.at,
@@ -396,7 +398,11 @@ function scoreIndex() {
   log.sort((a, b) => b.v - a.v || (b.at || 0) - (a.at || 0) || b.id.localeCompare(a.id));
   for (const row of log) {
     if (!row.who) legacyNames.add(row.by);
-    link(tabs, row.tab, row.who);
+    link(tabs, row.tab, row.feeder || row.who);
+    if (row.feeder) {
+      link(names, row.fedBy, row.feeder);
+      if (!latest.has(row.feeder)) latest.set(row.feeder, row.fedBy);
+    }
     link(names, row.by, row.who);
     if (row.who && !latest.has(row.who)) latest.set(row.who, row.by);
   }
@@ -471,6 +477,14 @@ function validate(d) {
         d.at > 0 &&
         d.at < 8640000000000000)) &&
     [d.actor, d.owner].every((k) => k === undefined || (typeof k === 'string' && hexRE.test(k))) &&
+    ((d.feeder === undefined && d.fedBy === undefined) ||
+      (d.ate === true &&
+        !!d.actor &&
+        typeof d.feeder === 'string' &&
+        hexRE.test(d.feeder) &&
+        d.feeder !== d.actor &&
+        !!d.fedBy &&
+        d.fedBy === clean(d.fedBy, 8))) &&
     (d.turn === undefined ||
       (d.op === 'del' &&
         safeInt(d.turn) &&
@@ -525,6 +539,10 @@ function merge(arr, live = false, restoring = false) {
     if (originalOwner) row.owner = originalOwner;
     if (d.actor) row.actor = d.actor;
     if (d.ate) row.ate = true;
+    if (d.feeder) {
+      row.feeder = d.feeder;
+      row.fedBy = d.fedBy;
+    }
     if (Number.isSafeInteger(d.bornAt) && d.bornAt > 0 && d.bornAt < 8640000000000000)
       row.bornAt = d.bornAt;
     if (Number.isSafeInteger(d.at) && d.at > 0 && d.at < 8640000000000000) row.at = d.at;
@@ -573,22 +591,32 @@ for (const id of savedPlayers) {
   if (nick) rememberPlayer(id, nick);
 }
 saveState();
-function change(op, d, p) {
-  if (!admitted || (op !== 'add' && op !== 'eat')) return;
-  if (op !== 'add' && (!d || removed(d.id))) return;
+function change(op, d, option) {
+  if (!admitted || !['add', 'eat', 'feed'].includes(op)) return;
+  const adding = op === 'add';
+  if (!adding) {
+    d = records.get(d?.id);
+    if (!d || removed(d.id)) return;
+  }
+  // Check presence at the moment of the tap, never during history replay.
+  const recipient = op === 'feed' ? feedTargets().get(option) : null;
+  if (op === 'feed' && !recipient) return;
   const v = ++logical;
-  let next = {
-    ...(op === 'add' ? { id: uid(8), n: clean(d), a: nameTag, b: v, owner: playerId } : d),
-    op: op === 'eat' ? 'del' : op,
-    ...(op === 'eat' ? { ate: true } : {}),
+  const next = {
+    ...(adding
+      ? { id: uid(8), n: clean(d), a: nameTag, b: v, owner: playerId, op: 'add', p: option }
+      : { ...d, op: 'del', ate: true }),
     at: Date.now(),
-    actor: playerId,
-    p: p ?? d.p,
+    actor: recipient ? option : playerId,
     v,
     u: me,
-    by: nameTag,
+    by: recipient ? recipient.nick : nameTag,
   };
-  if (op === 'add') next.bornAt = next.at;
+  if (adding) next.bornAt = next.at;
+  if (recipient) {
+    next.feeder = playerId;
+    next.fedBy = nameTag;
+  }
   if (!validate(next)) return;
   merge([next], true);
   wire.send('move', [next]);
@@ -623,6 +651,16 @@ function presentDiners() {
 }
 function people() {
   return [...presentDiners().values()].map((p) => p.nick);
+}
+const activeGuest = (g) => g.active && Date.now() - g.seen < 13000;
+function feedTargets() {
+  const result = new Map();
+  if (!supper.active()) return result;
+  for (const g of guests.values()) {
+    if (!g.pid || g.pid === playerId || !activeGuest(g)) continue;
+    result.set(g.pid, { nick: playerName(g.pid, g.nick), avatar: avatarFor(g.pid, g.avatar) });
+  }
+  return result;
 }
 // Keep a local wall-clock deadline across suspends and page reloads.
 // Only the remaining duration travels between devices with different clocks.
@@ -715,7 +753,7 @@ const supper = (() => {
       wire.send('here');
     }
     if (now < deadline || performance.now() < settleUntil) return;
-    const peers = [...guests.entries()].filter(([, g]) => g.active && Date.now() - g.seen < 13000);
+    const peers = [...guests.entries()].filter(([, g]) => activeGuest(g));
     if (peers.some(([id, g]) => g.canDraw && id < me)) return;
     const dish = pick(plates());
     if (!dish) {

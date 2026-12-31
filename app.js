@@ -297,8 +297,11 @@ function field(placeholder, value = '', length = 12) {
   return i;
 }
 function actions(...items) {
-  let group = node('div', 'actions');
-  root.appendChild(group);
+  return addActions(root, ...items);
+}
+function addActions(parent, ...items) {
+  const group = node('div', 'actions');
+  parent.append(group);
   for (let [word, fn, style] of items) {
     let b = node('button', style || 'solid', word);
     b.onclick = fn;
@@ -319,6 +322,7 @@ function onStatus(mode) {
           : '本地试玩';
   walkers.sync();
   if (modal === 'people') renderPeople();
+  if (modal === 'feed') drawTargets();
 }
 function renderPeople() {
   root.replaceChildren();
@@ -564,13 +568,80 @@ function editPlate(id) {
   const who = playerName(d.owner, d.a);
   author.append(node('strong', '', who), document.createTextNode(' 端上了这道菜'));
   root.append(author);
-  actions([
-    '吃掉',
-    () => {
+  const group = actions(
+    ['投喂', () => chooseDiner(d), 'line'],
+    [
+      '吃掉',
+      () => {
+        close();
+        change('eat', d);
+      },
+    ],
+  );
+  group.firstElementChild.prepend(node('i', 'sprite bun'));
+}
+function chooseDiner(d) {
+  if (removed(d.id)) return close();
+  show('feed', '投喂给谁？');
+  editing = d.id;
+  const dish = node('div', 'feedDish');
+  const plate = node('span', 'dot');
+  glaze(plate, d.p);
+  dish.append(plate, node('strong', '', d.n));
+  const list = node('div');
+  list.id = 'diners';
+  root.append(dish, list);
+  drawTargets();
+}
+function drawTargets() {
+  const list = $('diners');
+  const targets = feedTargets();
+  const online = wire.mode() === 'online';
+  const signature = JSON.stringify([online, ...targets]);
+  // Leave an unchanged list in place during heartbeats, including its focus.
+  if (list.dataset.roster === signature) return;
+  list.dataset.roster = signature;
+  const id = editing;
+  list.replaceChildren();
+  const back = ['返回菜品', () => editPlate(id), 'line'];
+  if (!targets.size) {
+    const empty = node('div', 'feedEmpty');
+    empty.append(
+      node('i', 'sprite friends'),
+      node('span', '', online ? '还没有其他人在线' : '连上餐桌后才能投喂'),
+    );
+    list.append(empty);
+    addActions(list, back, online ? ['邀请好友', invite] : ['重新连接', () => wire.retry()]);
+    return;
+  }
+  list.append(node('p', 'feedHint', '选一位在线群友，对方吃菜 +1'));
+  const rows = node('div', 'feedRows');
+  for (const [pid, guest] of targets) {
+    const b = node('button', 'row');
+    b.append(
+      walkers.portrait(guest.avatar),
+      node('strong', '', guest.nick),
+      node('span', 'feedAction', '投喂'),
+    );
+    b.setAttribute('aria-label', '投喂给' + guest.nick);
+    b.onclick = () => {
+      if (editing !== id || modal !== 'feed') return;
+      const d = records.get(id);
+      if (!d || removed(id)) {
+        close();
+        return toast('这道菜已经不在桌上了');
+      }
+      if (!feedTargets().has(pid)) {
+        drawTargets();
+        return toast('对方暂时不在线，菜还在桌上');
+      }
       close();
-      change('eat', records.get(id));
-    },
-  ]);
+      if (!change('feed', d, pid)) toast('投喂未成功，菜还在桌上');
+    };
+    rows.append(b);
+  }
+  list.append(rows);
+  addActions(list, back);
 }
 function menu() {
   show('list', '整桌菜单');
@@ -608,7 +679,7 @@ click('count', () => {
 click('list', menu);
 const boards = {
   add: ['上菜榜', '每端上一道菜记 1 次，开席的 20 道菜不计入。', '还没人上菜，来做第一个上菜的人吧！'],
-  eat: ['吃菜榜', '手动吃菜和每分钟随机吃菜都记 1 次。', '还没人动筷，点一道菜尝尝吧！'],
+  eat: ['吃菜榜', '自己吃、随机吃、被投喂，每道菜都记 1 次。', '还没人动筷，点一道菜尝尝吧！'],
 };
 let boardKey = 'add',
   boardSignature = '';
@@ -660,6 +731,16 @@ function announcement(d) {
   let line = node('div');
   if (!d) {
     line.textContent = '一人加道菜，看看这桌能摆多大！';
+    return line;
+  }
+  if (d.feeder) {
+    line.append(
+      node('strong', '', playerName(d.feeder, d.fedBy)),
+      document.createTextNode(' 给 '),
+      node('strong', '', playerName(d.who, d.by)),
+      document.createTextNode(' 投喂了 '),
+      node('b', '', d.n),
+    );
     return line;
   }
   line.append(
@@ -782,14 +863,24 @@ function drawJournal() {
   for (const button of filters)
     button.setAttribute('aria-pressed', reportFilter === button.dataset.kind);
   const rows = activity().filter((row) =>
-    mine ? row.who === playerId : reportFilter === 'all' || row.kind === reportFilter,
+    mine
+      ? row.who === playerId || row.feeder === playerId
+      : reportFilter === 'all' || row.kind === reportFilter,
   );
   const frag = document.createDocumentFragment();
-  const drawRow = ({ kind, who, by, n, at, random }) => {
+  const drawRow = ({ kind, who, by, n, at, random, feeder, fedBy }) => {
     const line = node('div', 'logRow ' + kind);
-    const label = random ? '随机吃' : actionLabels[kind];
+    let label = random ? '随机吃' : actionLabels[kind];
     const content = node('div');
-    if (!mine) content.append(node('small', '', playerName(who, by)));
+    if (feeder) {
+      const from = playerName(feeder, fedBy),
+        to = playerName(who, by);
+      const received = mine && who === playerId;
+      label = received ? '被投喂' : '投喂';
+      content.append(
+        node('small', '', received ? '来自 ' + from : mine ? '送给 ' + to : from + ' → ' + to),
+      );
+    } else if (!mine) content.append(node('small', '', playerName(who, by)));
     content.append(node('b', '', n));
     line.append(node('span', 'tag', label), content);
     if (at) {
@@ -839,11 +930,7 @@ function refreshActivity(newDish = false) {
     .slice(0, 50);
   if (newDish) feedIndex = 0;
   const current = events[feedIndex % Math.max(1, events.length)];
-  if (
-    newDish ||
-    (current && $('feed').querySelector('strong')?.textContent !== playerName(current.who, current.by))
-  )
-    ticker();
+  if (newDish || (current && $('feed').textContent !== announcement(current).textContent)) ticker();
   if (modal === 'rank' && boardSignature !== rankSignature()) drawBoard();
   drawJournal();
 }

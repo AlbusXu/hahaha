@@ -321,6 +321,87 @@ assert.equal(mixed.run('leaderboard("eat")[0].name'), '小黑');
 assert.equal(mixed.run('activity().filter(row=>row.who===playerId).length'), 2);
 console.log('PASS legacy tab renames and independent automatic eaters');
 
+// A single eat record carries the giver and recipient. Only the recipient scores.
+const giver = table();
+const receiver = table();
+const owner = table();
+owner.run("rename('大厨'); change('add','锅烧螺蛳粉',1)");
+receiver.run("rename('小汤圆')");
+giver.world.plateState = owner.run('JSON.stringify(changes)');
+giver.world.targetId = receiver.run('playerId');
+giver.run(`
+  rename('小汤圆');
+  merge(JSON.parse(plateState));
+  const dish = plates().find(d => d.n === '锅烧螺蛳粉');
+  const peer = {active:true, nick:'小汤圆', pid:targetId, seen:Date.now()};
+  guests.set('myOtherTab',{...peer, pid:playerId});
+  guests.set('diner',peer);
+  guests.set('secondTab',{...peer});
+  guests.set('background',{...peer, pid:'1111111111111111', active:false});
+  guests.set('stale',{...peer, pid:'2222222222222222', seen:Date.now()-14000});
+`);
+assert.equal(giver.run('feedTargets().size===1 && feedTargets().has(targetId)'), true);
+for (const id of [
+  'playerId',
+  '"1111111111111111"',
+  '"2222222222222222"',
+  '"3333333333333333"',
+  'undefined',
+]) {
+  assert.equal(giver.run(`change('feed',dish,${id})`), undefined);
+}
+giver.run('supper.connection(false)');
+assert.equal(giver.run("change('feed',dish,targetId)"), undefined);
+giver.run("supper.connection(true);guests.delete('secondTab');peer.active=false");
+assert.equal(giver.run("change('feed',dish,targetId)"), undefined);
+assert.equal(giver.size(), 21);
+giver.run('peer.active=true');
+giver.advance(3000);
+const beforeFeeding = giver.clock();
+giver.run("const fed=change('feed',dish,targetId);change('eat',dish);change('feed',dish,targetId)");
+assert.equal(giver.clock(), beforeFeeding);
+assert.equal(giver.size(), 20);
+assert.equal(
+  giver.run(
+    'validate({...fed,feeder:fed.actor}) || validate({...fed,fedBy:undefined}) || validate({...fed,actor:undefined})',
+  ),
+  false,
+);
+assert.equal(giver.run("activity().find(row=>row.kind==='eat').feeder===playerId"), true);
+const snapshot = giver.run('JSON.stringify(changes)');
+for (const client of [owner, receiver, giver, table(giver.storage), table()]) {
+  client.world.fedState = snapshot;
+  client.run('merge(JSON.parse(fedState));merge(JSON.parse(fedState),true)');
+  assert.equal(client.size(), 20);
+  assert.equal(client.total(), 1);
+  assert.equal(client.run('activity().length'), 2);
+  assert.equal(client.run('leaderboard("eat").length'), 1);
+  assert.equal(client.run('leaderboard("eat")[0].key'), receiver.run('playerId'));
+  assert.equal(client.run('leaderboard("add")[0].key'), owner.run('playerId'));
+  assert.equal(client.run('mealHistory()[0].feeder'), giver.run('playerId'));
+}
+receiver.run("rename('吃饱了')");
+assert.equal(receiver.run("leaderboard('eat')[0].name"), '吃饱了');
+// A conflicting manual tap or automatic draw can replace a feeding, never add another meal.
+giver.run(`
+  const {feeder,fedBy,...tap} = fed;
+  merge([{...tap,by:'小熊',actor:'1111111111111111',u:'2222222222222222',v:tap.v+1}],true);
+`);
+assert.equal(giver.run('activity().some(row=>row.feeder)'), false);
+assert.equal(giver.total(), 1);
+giver.run(`
+  merge([{...dish,op:'del',turn:1,at:Date.now(),by:'小狗',actor:'3333333333333333',
+    u:'4444444444444444',v:tap.v+2}],true);
+  merge(JSON.parse(fedState));
+`);
+assert.equal(giver.total(), 1);
+assert.equal(giver.run('leaderboard("eat").length'), 1);
+assert.equal(giver.run('leaderboard("eat")[0].key'), '3333333333333333');
+assert.equal(giver.run('leaderboard("add")[0].key'), owner.run('playerId'));
+console.log(
+  'PASS feeding, namesakes, multiple tabs, presence, original owner, recipient, reload and races',
+);
+
 // The journal keeps serving time and outcome separate, including across a resync.
 const journal = table();
 assert.equal(journal.run('activity().length'), 0);
