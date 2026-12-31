@@ -377,17 +377,18 @@ const suggestNick = () =>
   ]);
 function avatarPicker(parent) {
   const picker = node('fieldset', 'avatarPicker');
-  picker.append(node('legend', '', '选个小人'));
+  picker.append(node('legend', '', '选择形象'));
   const grid = node('div', 'avatars');
   for (const key of avatarKeys) {
     const label = node('label');
     const radio = node('input');
     radio.type = 'radio';
+    radio.setAttribute('aria-label', avatarNames[key]);
     radio.name = parent.id + '-avatar';
     radio.value = key;
     radio.checked = key === avatarId;
     const tile = node('span', 'avatarTile');
-    tile.append(walkers.portrait(key), node('span', '', avatarNames[key]));
+    tile.append(walkers.portrait(key));
     label.append(radio, tile);
     grid.append(label);
   }
@@ -746,7 +747,7 @@ function changeLook() {
         if (next === avatarId) return;
         rename(nameTag, next);
         refreshProfile();
-        toast('已换成「' + avatarNames[next] + '」');
+        toast('形象已更新');
       },
     ],
   );
