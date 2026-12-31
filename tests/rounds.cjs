@@ -68,10 +68,10 @@ assert.equal(t.total(), 1);
 assert.equal(t.size(), 19);
 assert.equal(t.flashes.length, 1);
 assert.equal(t.run('mealHistory()[0].by'), '甲');
-t.run('for(let d of plates())change("del",d)');
+t.run('for(let d of plates())change("eat",d)');
 assert.equal(t.size(), 0);
 t.advance(128000);
-assert.equal(t.total(), 1);
+assert.equal(t.total(), 20);
 assert.equal(t.clock(), null);
 t.run('change("add","清炒芥蓝",3)');
 assert.equal(t.clock(), 60000);
@@ -84,7 +84,7 @@ t.run('supper.connection(true)');
 assert.equal(t.clock(), 36100);
 t.advance(36100);
 assert.equal(t.size(), 0);
-assert.equal(t.total(), 2);
+assert.equal(t.total(), 21);
 assert.equal(t.flashes.length, 2);
 t.run('change("add","茄子",0)');
 t.visible(false);
@@ -94,11 +94,11 @@ t.visible(true);
 assert.equal(t.clock(), 55000);
 t.advance(55000);
 assert.equal(t.size(), 0);
-assert.equal(t.total(), 3);
+assert.equal(t.total(), 22);
 const s = table();
 s.world.snapshot = t.run('JSON.stringify(changes)');
 s.run('merge(JSON.parse(snapshot))');
-assert.equal(s.total(), 3);
+assert.equal(s.total(), 22);
 assert.equal(s.size(), 0);
 assert.equal(s.flashes.length, 0);
 // The browser may freeze JS, throttle timers, or recreate the whole document.
@@ -156,16 +156,16 @@ r.run(
 );
 assert.equal(score('add'), 2);
 r.advance(22000);
-r.run('change("eat",records.get(soup.id));change("del",soup);change("del",rice);change("eat",rice)');
+r.run('change("eat",records.get(soup.id));change("eat",soup);change("del",rice)');
 assert.equal(score('add'), 2);
 assert.equal(score('eat'), 1);
-assert.equal(score('del'), 1);
+assert.equal(score('del'), 0);
 assert.equal(r.clock(), 38000);
 r.run('rename("小汤圆")');
 assert.equal(r.run('leaderboard("add")[0].name'), '小汤圆');
 r.advance(38000);
 assert.equal(score('eat'), 2);
-assert.equal(score('del'), 1);
+assert.equal(score('del'), 0);
 assert.equal(r.total(), 2);
 r.run('merge(JSON.parse(JSON.stringify(changes)),true)');
 assert.equal(score('eat'), 2);
@@ -174,7 +174,7 @@ const z = table();
 z.world.saved = r.run('JSON.stringify(changes)');
 z.run('merge(JSON.parse(saved))');
 assert.equal(z.run('leaderboard("eat")[0].count'), 2);
-assert.equal(z.run('leaderboard("del")[0].count'), 1);
+assert.equal(z.run('leaderboard("del").length'), 0);
 assert.equal(z.run('leaderboard("add")[0].count'), 2);
 assert.equal(z.run('mealHistory().length'), 2);
 const race = table();
@@ -182,8 +182,8 @@ race.run(`
 const first=plates()[0],other=plates()[1];
 const id1="2222222222222222",id2="1111111111111111";
 const tapped={...first,op:"del",by:"小熊",actor:id1,ate:true,u:id1,v:1,at:Date.now()};
-const withdrawn={...first,op:"del",by:"小猫",actor:id2,u:id2,v:1,at:Date.now()};
-merge([withdrawn,tapped,withdrawn],true);
+const otherTap={...first,op:"del",ate:true,by:"小猫",actor:id2,u:id2,v:1,at:Date.now()};
+merge([otherTap,tapped,otherTap],true);
 merge([{...other,op:"del",by:"小熊",actor:id2,u:id1,v:2,turn:1,at:Date.now()}],true);
 `);
 assert.equal(race.size(), 18);
@@ -192,7 +192,7 @@ assert.equal(race.run('leaderboard("eat").length'), 2);
 assert.equal(race.run('leaderboard("eat").every(r=>r.rank===1&&r.count===1)'), true);
 assert.equal(race.run('leaderboard("add").length'), 0);
 console.log(
-  'PASS nickname gate, ranks, manual and auto eats, concurrent withdrawal, repeated sync, rename and ties',
+  'PASS nickname gate, ranks, manual and auto eats, concurrent taps, repeated sync, rename and ties',
 );
 
 // The journal keeps serving time and outcome separate, including across a resync.
@@ -216,3 +216,32 @@ oldTable.world.snapshot = visitor.world.snapshot;
 oldTable.run('merge(JSON.parse(snapshot).map(({bornAt,...row})=>row))');
 assert.equal(oldTable.run('activity()[1].at'), null);
 console.log('PASS journal, serving times, late join, automatic draw and old table compatibility');
+
+// Only eating can take a newly served dish off the table.
+const current = table();
+current.run('const item=change("add","炒通菜",2)');
+current.run('change("del",item);change("paint",item,5)');
+assert.equal(current.size(), 21);
+assert.equal(current.run('records.get(item.id).p'), 2);
+const legacy = current.run('JSON.stringify([{...item,op:"del",v:item.v+1}])');
+current.world.withdrawal = legacy;
+current.run('merge(JSON.parse(withdrawal),true);merge(JSON.parse(withdrawal))');
+assert.equal(current.size(), 21);
+assert.equal(current.run('activity().map(d=>d.kind).join()'), 'add');
+// Refreshing an existing room migrates the archive, including for a late joiner.
+current.run('storage.set(roomKey,withdrawal)');
+const restored = table(current.storage);
+const newcomer = table();
+newcomer.world.snapshot = restored.run('JSON.stringify(changes)');
+newcomer.run('merge(JSON.parse(snapshot))');
+for (const client of [restored, newcomer]) {
+  assert.equal(client.size(), 20);
+  assert.equal(client.total(), 0);
+  assert.equal(client.run('activity().map(d=>d.kind).join()'), 'add');
+  assert.equal(client.run('leaderboard("del").length'), 0);
+  assert.equal(client.run('leaderboard("eat").length'), 0);
+  assert.equal(client.run('leaderboard("add")[0].count'), 1);
+}
+console.log(
+  'PASS serving and eating only, old rooms preserve plate visibility and original serving credit',
+);

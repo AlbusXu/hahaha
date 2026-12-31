@@ -128,9 +128,9 @@ function activity() {
         id: d.id,
       });
     }
-    if (d.op !== 'add') {
+    if (isMeal(d)) {
       log.push({
-        kind: isMeal(d) ? 'eat' : d.op,
+        kind: 'eat',
         who: d.actor,
         by: d.by,
         n: d.n,
@@ -153,7 +153,6 @@ function leaderboard(kind) {
   }
   for (const d of tableRows()) {
     if (kind === 'add' && d.b > 0 && !d.id.startsWith('s')) count(d.owner, d.a);
-    if (kind === 'del' && d.op === 'del' && !isMeal(d)) count(d.actor, d.by);
     if (kind === 'eat' && isMeal(d)) count(d.actor, d.by);
   }
   const rows = [...scores.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
@@ -199,7 +198,7 @@ function validate(d) {
         d.at < 8640000000000000))
   );
 }
-// Dishes are independent registers. Deletes always win; concurrent colors use a stable tie-break.
+// An eaten plate stays off the table when an older copy of its serve is synced.
 function wins(d, old) {
   if (!old) return true;
   if ((d.op === 'del') !== (old.op === 'del')) return d.op === 'del';
@@ -223,7 +222,7 @@ function saveState() {
     }, 2166136261);
   storage.set(roomKey, JSON.stringify(changes));
 }
-function merge(arr, live = false) {
+function merge(arr, live = false, restoring = false) {
   if (!Array.isArray(arr) || arr.length > 4000) return;
   const previous = turn;
   let changed = [],
@@ -232,6 +231,13 @@ function merge(arr, live = false) {
     if (!validate(d)) continue;
     let { id, n, p, a, b, v, u, by, op } = d;
     let row = { id, n, p, a, b, v, u, by, op };
+    // Older rooms used a bare delete for withdrawals. Migrate saved plates once
+    // and share their archived state without allowing new withdrawals or scores.
+    if (op === 'del' && !isMeal(d)) {
+      if (live || (!restoring && d.archived !== true)) continue;
+      row.archived = true;
+    }
+    if (op === 'paint' && live) continue;
     if (d.owner) row.owner = d.owner;
     if (d.actor) row.actor = d.actor;
     if (d.ate) row.ate = true;
@@ -272,11 +278,11 @@ function merge(arr, live = false) {
   }
 }
 try {
-  merge(JSON.parse(storage.get(roomKey)));
+  merge(JSON.parse(storage.get(roomKey)), false, true);
 } catch {}
 saveState();
 function change(op, d, p) {
-  if (!admitted) return;
+  if (!admitted || (op !== 'add' && op !== 'eat')) return;
   if (op !== 'add' && (!d || removed(d.id))) return;
   const v = ++logical;
   let next = {

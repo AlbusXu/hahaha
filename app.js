@@ -411,7 +411,7 @@ function invite() {
       'line',
     ]);
   actions(...opts);
-  paragraph('拿到链接就能加菜、换色和撤菜。临时联机不保证长期保存，建议开席时留一人在线。', 'explain');
+  paragraph('拿到链接就能上菜和吃菜。临时联机不保证长期保存，建议开席时留一人在线。', 'explain');
 }
 click('invite', invite);
 function palettePicker(sample, color, onPick) {
@@ -436,7 +436,7 @@ function palettePicker(sample, color, onPick) {
 }
 function allowAdd() {
   if (plates().length >= 120) {
-    toast('已经摆了 120 道，先撤一道再来吧');
+    toast('已经摆了 120 道，先吃一道再来吧');
     return false;
   }
   return true;
@@ -490,52 +490,13 @@ function editPlate(id) {
   const who = playerName(d.owner, d.a);
   author.append(node('strong', '', who), document.createTextNode(' 端上了这道菜'));
   root.append(author);
-  const repaint = node('button', 'repaint', '换盘子颜色');
-  root.append(repaint);
-  repaint.onclick = () => {
-    repaint.remove();
-    let color = d.p;
-    palettePicker(sample, d.p, (p) => (color = p));
-    const palette = root.lastElementChild;
-    const apply = node('button', 'repaint', '确认换色');
-    root.insertBefore(palette, choices);
-    root.insertBefore(apply, choices);
-    apply.onclick = () => {
-      const current = records.get(id);
+  actions([
+    '吃掉',
+    () => {
       close();
-      if (!current || removed(id)) return;
-      if (current.p !== color) {
-        change('paint', current, color);
-        toast('已换成' + china[color][0] + '色盘子');
-      } else toast('保留原来的盘子');
-    };
-  };
-  const choices = actions(
-    ['撤掉', () => confirmRemove(id), 'line'],
-    [
-      '吃掉',
-      () => {
-        close();
-        change('eat', records.get(id));
-      },
-    ],
-  );
-}
-function confirmRemove(id) {
-  const item = records.get(id);
-  show('remove', '确认撤菜');
-  editing = id;
-  paragraph('把「' + item.n + '」从大家的桌上撤掉吗？', 'focus');
-  actions(
-    ['再想想', () => editPlate(id), 'line'],
-    [
-      '确认撤菜',
-      () => {
-        close();
-        change('del', records.get(id));
-      },
-    ],
-  );
+      change('eat', records.get(id));
+    },
+  ]);
 }
 function menu() {
   show('list', '整桌菜单');
@@ -573,7 +534,6 @@ click('count', () => {
 click('list', menu);
 const boards = {
   add: ['上菜榜', '每端上一道菜记 1 次，开席的 20 道菜不计入。', '还没人上菜，来做第一个上菜的人吧！'],
-  del: ['撤菜榜', '每主动撤掉一道菜记 1 次，吃掉的菜不计入。', '还没人撤菜，这桌菜挺合大家胃口！'],
   eat: ['吃菜榜', '手动吃菜和每分钟随机吃菜都记 1 次。', '还没人动筷，点一道菜尝尝吧！'],
 };
 let boardKey = 'add',
@@ -622,7 +582,6 @@ click('ranks', () => {
   show('rank', '本桌排行榜');
   drawBoard();
 });
-const verbs = { add: '端上了', del: '撤下了', paint: '换了盘子 · ' };
 function announcement(d) {
   let line = node('div');
   if (!d) {
@@ -631,7 +590,7 @@ function announcement(d) {
   }
   line.append(
     node('strong', '', d.by),
-    document.createTextNode(isMeal(d) ? ' 吃掉了 ' : ' ' + verbs[d.op] + ' '),
+    document.createTextNode(d.kind === 'eat' ? ' 吃掉了 ' : ' 端上了 '),
     node('b', '', d.n),
   );
   return line;
@@ -657,87 +616,6 @@ function ticker() {
     feedIndex++;
     ticker();
   }, duration);
-}
-const announced = new Set(),
-  waiting = [];
-let playing = false;
-// Eating and withdrawing both remove a plate. Only withdrawals get a full-screen ribbon.
-const isWithdrawal = (d) => d?.op === 'del' && !isMeal(d);
-function queueWithdrawal(d) {
-  if (document.hidden || !admitted || announced.has(d.id)) return;
-  announced.add(d.id);
-  // Give concurrent actions a moment to converge; announce each plate at most once.
-  setTimeout(
-    () => {
-      waiting.push(d.id);
-      playNext();
-    },
-    wire.mode() === 'online' ? 700 : 0,
-  );
-}
-function playNext() {
-  if (playing) return;
-  if (document.hidden) {
-    waiting.length = 0;
-    return;
-  }
-  while (waiting.length) {
-    const d = finalDish(waiting.shift());
-    if (!isWithdrawal(d)) continue;
-    playing = true;
-    broadcastWithdrawal(d);
-    break;
-  }
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) waiting.length = 0;
-});
-function broadcastWithdrawal(d) {
-  const zone = $('banquet');
-  const ribbon = node('div', 'mealRibbon withdrawal');
-  const text = announcement(d);
-  text.className = 'mealText';
-  const face = node('span', 'mealFace');
-  face.append(node('i', 'sprite cloche'));
-  text.prepend(face);
-  ribbon.append(text);
-  zone.replaceChildren(ribbon);
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const screen = innerWidth;
-  if (!reduce && text.offsetWidth > screen * 0.94) {
-    const size = parseFloat(getComputedStyle(text).fontSize);
-    text.style.fontSize = Math.max(21, Math.floor((size * screen * 0.94) / text.offsetWidth)) + 'px';
-  }
-  const length = innerWidth + text.offsetWidth;
-  const fits = text.offsetWidth <= screen * 0.96;
-  const duration = reduce
-    ? 4200
-    : fits
-      ? 3000
-      : clamp((length / Math.max(141, innerWidth * 0.25)) * 1000, 5300, 8200);
-  if (!reduce) {
-    const center = 'translateX(' + (screen - text.offsetWidth) / 2 + 'px)';
-    const path = fits
-      ? [
-          { transform: 'translateX(100vw)', easing: 'ease-out' },
-          { transform: center, offset: 0.31 },
-          { transform: center, offset: 0.69, easing: 'ease-in' },
-          { transform: 'translateX(-100%)' },
-        ]
-      : [{ transform: 'translateX(100vw)' }, { transform: 'translateX(-100%)' }];
-    text.animate(path, { duration, easing: 'linear', fill: 'both' });
-    confetti(innerWidth * 0.17, innerHeight * 0.43);
-    confetti(innerWidth * 0.83, innerHeight * 0.43);
-  }
-  const motion = ribbon.animate(
-    [{ opacity: 0 }, { opacity: 1, offset: 0.07 }, { opacity: 1, offset: 0.91 }, { opacity: 0 }],
-    { duration },
-  );
-  motion.onfinish = () => {
-    ribbon.remove();
-    playing = false;
-    playNext();
-  };
 }
 let reportFilter = 'all';
 const navButtons = [...document.querySelectorAll('nav [data-page]')];
@@ -783,7 +661,7 @@ click('mealClock', () => {
 });
 click('rename', () => $('profile').click());
 
-const actionLabels = { add: '上菜', del: '撤菜', eat: '吃菜', paint: '换色' };
+const actionLabels = { add: '上菜', eat: '吃菜' };
 function drawJournal() {
   if (!$('tablePage').hidden) return;
   const mine = !$('mePage').hidden;
@@ -858,26 +736,21 @@ function drawJournal() {
 }
 function onDishes(deltas, live, meal) {
   const last = deltas[deltas.length - 1];
-  if (live) {
-    const updates = deltas.filter((d) => finalDish(d.id) === d);
-    const done = new Set(updates.filter((d) => d.op === 'del').map((d) => d.id));
-    events = events.filter((d) => d.op !== 'del' || !done.has(d.id));
-    events.unshift(...updates.reverse());
-    for (const d of updates) if (isWithdrawal(d)) queueWithdrawal(d);
-    events = events.slice(0, 50);
-  } else
-    events = tableRows()
-      .filter((d) => d.v > 0)
-      .sort((a, b) => b.v - a.v)
-      .concat(plates().filter((d) => !d.v))
-      .slice(0, 50);
+  // Derive the ticker and journal from the same two actions, including after a reconnect.
+  events = activity()
+    .concat(
+      plates()
+        .filter((d) => !d.v)
+        .map((d) => ({ kind: 'add', by: d.a, n: d.n })),
+    )
+    .slice(0, 50);
   layout(live && last.op === 'add' ? last.id : null);
   feedIndex = 0;
   ticker();
   if (editing && removed(editing)) {
     const wasEaten = isMeal(finalDish(editing));
     close();
-    if (!meal) toast(wasEaten ? '这道菜已经被吃掉了' : '这道菜已经被撤掉了');
+    if (!meal) toast(wasEaten ? '这道菜已经被吃掉了' : '这道菜已经不在桌上了');
   }
   if (modal === 'list') drawMenu();
   if (modal === 'rank') drawBoard();

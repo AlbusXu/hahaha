@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#23132a" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="来群友跨年宴，一人加道菜！点盘子换颜色，看看这桌能摆多大。" />
+    <meta name="description" content="来群友跨年宴，一人加道菜！点盘子吃菜，看看这桌能摆多大。" />
     <title>群友跨年宴 · 一人加道菜</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="style.css?v=pixel5" />
+    <link rel="stylesheet" href="style.css?v=feast7" />
   </head>
   <body>
     <svg
@@ -102,10 +102,6 @@
             <b
               >上菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
             ><strong>0</strong><small></small></button
-          ><button data-board="del">
-            <b
-              >撤菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
-            ><strong>0</strong><small></small></button
           ><button data-board="eat">
             <b
               >吃菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
@@ -116,7 +112,6 @@
           <div id="filters" class="historyTabs">
             <button data-kind="all">全部</button>
             <button data-kind="add">上菜</button>
-            <button data-kind="del">撤菜</button>
             <button data-kind="eat">吃菜</button>
           </div>
           <div id="reportLog" class="log"></div>
@@ -136,10 +131,6 @@
           <button data-board="add">
             <b
               >上菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
-            ><strong>0</strong><small></small></button
-          ><button data-board="del">
-            <b
-              >撤菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
             ><strong>0</strong><small></small></button
           ><button data-board="eat">
             <b
@@ -201,11 +192,10 @@
       </section>
     </div>
     <div id="toast" role="status" hidden></div>
-    <div id="banquet" role="status" aria-live="polite" aria-atomic="true"></div>
     <script src="vendor/mqtt.min.js"></script>
     <script src="vendor/qrcode.js"></script>
     <script src="art.js?v=pixel4"></script>
-    <script src="room.js?v=pixel4"></script>
-    <script src="app.js?v=ticker6"></script>
+    <script src="room.js?v=feast7"></script>
+    <script src="app.js?v=feast7"></script>
   </body>
 </html>
