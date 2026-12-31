@@ -661,7 +661,9 @@ function ticker() {
 const announced = new Set(),
   waiting = [];
 let playing = false;
-function announceOutcome(d) {
+// Eating and withdrawing both remove a plate. Only withdrawals get a full-screen ribbon.
+const isWithdrawal = (d) => d?.op === 'del' && !isMeal(d);
+function queueWithdrawal(d) {
   if (document.hidden || !admitted || announced.has(d.id)) return;
   announced.add(d.id);
   // Give concurrent actions a moment to converge; announce each plate at most once.
@@ -681,22 +683,22 @@ function playNext() {
   }
   while (waiting.length) {
     const d = finalDish(waiting.shift());
-    if (d?.op !== 'del') continue;
+    if (!isWithdrawal(d)) continue;
     playing = true;
-    broadcastMeal(d);
+    broadcastWithdrawal(d);
     break;
   }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) waiting.length = 0;
 });
-function broadcastMeal(d) {
+function broadcastWithdrawal(d) {
   const zone = $('banquet');
-  const ribbon = node('div', 'mealRibbon' + (isMeal(d) ? '' : ' withdrawal'));
+  const ribbon = node('div', 'mealRibbon withdrawal');
   const text = announcement(d);
   text.className = 'mealText';
   const face = node('span', 'mealFace');
-  face.append(node('i', 'sprite ' + (isMeal(d) ? 'bun' : 'cloche')));
+  face.append(node('i', 'sprite cloche'));
   text.prepend(face);
   ribbon.append(text);
   zone.replaceChildren(ribbon);
@@ -711,9 +713,7 @@ function broadcastMeal(d) {
   const duration = reduce
     ? 4200
     : fits
-      ? d.turn
-        ? 4600
-        : 3000
+      ? 3000
       : clamp((length / Math.max(141, innerWidth * 0.25)) * 1000, 5300, 8200);
   if (!reduce) {
     const center = 'translateX(' + (screen - text.offsetWidth) / 2 + 'px)';
@@ -863,7 +863,7 @@ function onDishes(deltas, live, meal) {
     const done = new Set(updates.filter((d) => d.op === 'del').map((d) => d.id));
     events = events.filter((d) => d.op !== 'del' || !done.has(d.id));
     events.unshift(...updates.reverse());
-    for (const d of updates) if (d.op === 'del') announceOutcome(d);
+    for (const d of updates) if (isWithdrawal(d)) queueWithdrawal(d);
     events = events.slice(0, 50);
   } else
     events = tableRows()
