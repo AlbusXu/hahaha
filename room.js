@@ -205,7 +205,8 @@ const roomKey = getRoom(),
     location.protocol === 'file:'
       ? 'https://albusxu.github.io/hahaha/'
       : location.origin + location.pathname;
-const shareLink = linkBase + '#t=' + roomKey;
+// Refresh cached previews while keeping the room key out of HTTP requests.
+const shareLink = linkBase + '?v=share16#t=' + roomKey;
 window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;

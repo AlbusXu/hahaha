@@ -479,7 +479,7 @@ function invite() {
       '分享',
       async () => {
         try {
-          await navigator.share({ title: '群友跨年宴', text: '来这桌，一人加道菜！', url: shareLink });
+          await navigator.share({ title: document.title, text: document.title, url: shareLink });
         } catch (e) {
           if (e.name !== 'AbortError') copy();
         }
