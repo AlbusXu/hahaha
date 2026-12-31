@@ -59,6 +59,7 @@ function bound() {
   table.style.transform = 'translate(calc(-50% + ' + panX + 'px),calc(-50% + ' + panY + 'px))';
 }
 function layout(freshId) {
+  if ($('tablePage').hidden) return;
   const rows = plates(),
     n = rows.length,
     { spots, span, hub } = packing(n);
@@ -70,9 +71,10 @@ function layout(freshId) {
   bound();
   table.style.width = D + 'px';
   table.style.height = D + 'px';
+  pixelStep = 1 / (window.devicePixelRatio || 1);
   const unit = D / span;
-  $('count').style.width = (hub / span) * 100 + '%';
-  $('count').style.fontSize = unit * hub * (n >= 100 ? 0.32 : 0.407) + 'px';
+  $('count').style.width = (hub / span) * 89 + '%';
+  $('count').style.fontSize = unit * hub * (n >= 100 ? 0.29 : 0.365) + 'px';
   $('count').firstElementChild.textContent = n;
   $('count').setAttribute('aria-label', '查看整桌菜单，共 ' + n + ' 道菜');
   const ids = new Set(rows.map((d) => d.id));
@@ -107,7 +109,7 @@ function layout(freshId) {
       b.classList.add('arrive');
       setTimeout(() => b.classList.remove('arrive'), 610);
       setTimeout(() => {
-        if (!b.isConnected) return;
+        if (!b.isConnected || $('tablePage').hidden) return;
         let rect = b.getBoundingClientRect(),
           area = stage.getBoundingClientRect();
         if (!pointers.size) {
@@ -129,6 +131,13 @@ function layout(freshId) {
   paint();
 }
 let lastFrame = -1;
+// Align the moving text with device pixels without changing the table's rotation speed.
+const pixelSnap = CSS.supports('transform', 'translate3d(round(nearest, 1%, 1px),0,0)');
+let pixelStep;
+function plateOffset(pct) {
+  const amount = pct.toFixed(3) + '%';
+  return pixelSnap ? 'round(nearest, ' + amount + ', ' + pixelStep + 'px)' : amount;
+}
 function paint() {
   const t = ((Date.now() % 96000) / 96000) * TAU,
     co = Math.cos(t),
@@ -139,11 +148,11 @@ function paint() {
     b.y += (b.ty - b.y) * 0.24;
     const x = (co * b.x - si * b.y) * 100 - 50,
       y = (si * b.x + co * b.y) * 100 - 50;
-    b.style.transform = 'translate3d(' + x.toFixed(3) + '%,' + y.toFixed(3) + '%,0)';
+    b.style.transform = 'translate3d(' + plateOffset(x) + ',' + plateOffset(y) + ',0)';
   }
 }
 function frame(now) {
-  if (now - lastFrame > 25) {
+  if (admitted && !$('tablePage').hidden && now - lastFrame > 25) {
     paint();
     lastFrame = now;
   }
@@ -217,13 +226,17 @@ let modal = '',
 const root = $('body');
 function close() {
   $('veil').hidden = true;
+  document.querySelector('main').inert = !admitted;
   modal = '';
   editing = '';
   root.replaceChildren();
   if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
 }
 function show(kind, title) {
-  if (!modal) returnFocus = document.activeElement;
+  if (!modal) {
+    returnFocus = document.activeElement;
+    document.querySelector('main').inert = true;
+  }
   modal = kind;
   editing = '';
   $('heading').textContent = title;
@@ -287,7 +300,7 @@ function renderPeople() {
   );
   for (const [i, n] of people().entries()) {
     let row = node('div', 'row');
-    row.innerHTML = '<span class="avatar">' + icon('bun') + '</span>';
+    row.append(node('i', 'sprite bun'));
     row.append(node('strong', '', n), node('small', '', !i ? '我' : '同桌'));
     root.append(row);
   }
@@ -336,6 +349,7 @@ click('profile', () => {
     if (Array.from(n).length > 8) return toast('昵称最多 8 个字');
     rename(n);
     $('nick').textContent = nameTag;
+    drawJournal();
     close();
     toast('以后就叫你「' + nameTag + '」啦');
   }
@@ -586,7 +600,7 @@ function drawBoard() {
   root.append(tabs);
   const mine = rows.find((row) => row.key === playerId);
   const summary = node('div', 'rankSummary');
-  summary.innerHTML = icon('cup');
+  summary.append(node('i', 'sprite trophy'));
   summary.append(
     node('strong', '', mine ? '我的排名 · 第 ' + mine.rank + ' 名' : '我还没上榜'),
     node('span', '', (mine?.count || 0) + ' 道'),
@@ -624,6 +638,7 @@ function announcement(d) {
 }
 function ticker() {
   clearTimeout(feedTimer);
+  if ($('tablePage').hidden) return;
   const line = announcement(events[feedIndex % Math.max(1, events.length)]);
   $('feed').replaceChildren(line);
   const overflow = line.scrollWidth - $('feed').clientWidth,
@@ -681,7 +696,7 @@ function broadcastMeal(d) {
   const text = announcement(d);
   text.className = 'mealText';
   const face = node('span', 'mealFace');
-  face.innerHTML = icon(isMeal(d) ? 'bun' : 'dish');
+  face.append(node('i', 'sprite ' + (isMeal(d) ? 'bun' : 'cloche')));
   text.prepend(face);
   ribbon.append(text);
   zone.replaceChildren(ribbon);
@@ -724,51 +739,123 @@ function broadcastMeal(d) {
     playNext();
   };
 }
-function openHistory(mealsOnly) {
-  show(mealsOnly ? 'meals' : 'log', '餐桌动态');
-  historyList();
-}
-function historyList() {
-  root.replaceChildren();
-  const tabs = node('div', 'historyTabs'),
-    mealsOnly = modal === 'meals';
-  const history = mealHistory();
-  for (const [title, only] of [
-    ['全部动态', false],
-    ['吃菜记录 · ' + history.length, true],
-  ]) {
-    const tab = node('button', '', title);
-    tab.setAttribute('aria-pressed', only === mealsOnly);
-    tab.onclick = () => openHistory(only);
-    tabs.append(tab);
+let reportFilter = 'all';
+const navButtons = [...document.querySelectorAll('nav [data-page]')];
+const filters = [...$('filters').children];
+function goToPage(next) {
+  for (const button of navButtons) {
+    const active = button.dataset.page === next;
+    $(button.getAttribute('aria-controls')).hidden = !active;
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   }
-  root.append(tabs);
-  if (mealsOnly) paragraph('手动吃菜和每分钟随机吃菜都会记在这里。');
-  const list = mealsOnly ? history : events;
-  for (const d of list) {
-    const row = node('div', 'row'),
-      dot = node('span', 'dot');
-    glaze(dot, d.p);
-    row.append(dot, announcement(d));
-    if (d.op === 'del' && d.at) {
-      row.classList.add('mealEntry');
-      const when = new Date(d.at);
-      const clock = node(
+  if (next === 'table') {
+    layout();
+    ticker();
+  } else {
+    clearTimeout(feedTimer);
+    drawJournal();
+    $(next + 'Page').scrollTop = 0;
+  }
+}
+for (const button of navButtons) {
+  button.onclick = () => goToPage(button.dataset.page);
+}
+for (const button of filters) {
+  button.onclick = () => {
+    reportFilter = button.dataset.kind;
+    drawJournal();
+  };
+}
+for (const button of document.querySelectorAll('[data-board]')) {
+  button.onclick = () => {
+    boardKey = button.dataset.board;
+    $('ranks').click();
+  };
+}
+click('news', () => {
+  reportFilter = 'all';
+  goToPage('report');
+});
+click('mealClock', () => {
+  reportFilter = 'eat';
+  goToPage('report');
+});
+click('rename', () => $('profile').click());
+
+const actionLabels = { add: '上菜', del: '撤菜', eat: '吃菜', paint: '换色' };
+function drawJournal() {
+  if (!$('tablePage').hidden) return;
+  const mine = !$('mePage').hidden;
+  const page = mine ? 'me' : 'report',
+    log = $(page + 'Log');
+  $('myNick').textContent = nameTag;
+  for (const button of $(page + 'Stats').children) {
+    const key = button.dataset.board,
+      ranks = leaderboard(key),
+      self = ranks.find((row) => row.key === playerId);
+    const score = mine ? self?.count || 0 : ranks.reduce((n, row) => n + row.count, 0);
+    const tied = ranks.filter((r) => r.rank === 1).length;
+    button.querySelector('strong').textContent = score;
+    button.querySelector('small').textContent = mine
+      ? self
+        ? '第 ' + self.rank + ' 名'
+        : '未上榜'
+      : ranks.length
+        ? tied > 1
+          ? tied + ' 人并列第一'
+          : '榜首 ' + ranks[0].name
+        : '等你上榜';
+  }
+  for (const button of filters)
+    button.setAttribute('aria-pressed', reportFilter === button.dataset.kind);
+  const rows = activity().filter((row) =>
+    mine ? row.who === playerId : reportFilter === 'all' || row.kind === reportFilter,
+  );
+  const frag = document.createDocumentFragment();
+  const drawRow = ({ kind, who, by, n, at, random }) => {
+    const line = node('div', 'logRow ' + kind);
+    const label = random ? '随机吃' : actionLabels[kind];
+    const content = node('div');
+    if (!mine) content.append(node('small', '', playerName(who, by)));
+    content.append(node('b', '', n));
+    line.append(node('span', 'tag', label), content);
+    if (at) {
+      const when = new Date(at);
+      const time = node(
         'time',
         '',
         [when.getHours(), when.getMinutes(), when.getSeconds()]
           .map((x) => String(x).padStart(2, '0'))
           .join(':'),
       );
-      clock.dateTime = when.toISOString();
-      row.append(clock);
+      time.dateTime = when.toISOString();
+      line.append(time);
     }
-    root.appendChild(row);
+    frag.append(line);
+  };
+  rows.forEach(drawRow);
+  if (!rows.length) {
+    const empty = node('div', 'empty');
+    empty.append(node('i', 'sprite ' + (mine ? 'bun' : 'feast')));
+    empty.append(
+      node(
+        'p',
+        '',
+        mine
+          ? '你还没动筷，先去餐桌尝尝吧！'
+          : reportFilter === 'all'
+            ? '开席啦，等大家来加菜！'
+            : boards[reportFilter][2],
+      ),
+    );
+    const back = node('button', 'line', '去餐桌');
+    back.onclick = () => goToPage('table');
+    empty.append(back);
+    frag.append(empty);
   }
-  if (!list.length) paragraph(mealsOnly ? '还没人动筷，等第一口！' : '暂时没有新动态，来加道菜吧！');
+  log.replaceChildren(frag);
 }
-click('news', () => openHistory(false));
-click('mealClock', () => openHistory(true));
 function onDishes(deltas, live, meal) {
   const last = deltas[deltas.length - 1];
   if (live) {
@@ -794,7 +881,7 @@ function onDishes(deltas, live, meal) {
   }
   if (modal === 'list') drawMenu();
   if (modal === 'rank') drawBoard();
-  if (modal === 'log' || modal === 'meals') historyList();
+  drawJournal();
 }
 function enter() {
   admitted = true;
@@ -830,7 +917,6 @@ $('welcome').onsubmit = (e) => {
   enter();
 };
 drawWood();
-drawCloth();
 onDishes([], false);
 ready = true;
 requestAnimationFrame(frame);
@@ -843,7 +929,6 @@ let resizeTimer;
 function resize() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    drawCloth();
     layout();
     ticker();
   }, 55);

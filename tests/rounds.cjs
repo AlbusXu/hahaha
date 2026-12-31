@@ -194,3 +194,25 @@ assert.equal(race.run('leaderboard("add").length'), 0);
 console.log(
   'PASS nickname gate, ranks, manual and auto eats, concurrent withdrawal, repeated sync, rename and ties',
 );
+
+// The journal keeps serving time and outcome separate, including across a resync.
+const journal = table();
+assert.equal(journal.run('activity().length'), 0);
+journal.run('const served=change("add","卤水拼盘",2)');
+journal.advance(2000);
+journal.run('change("paint",served,0)');
+journal.advance(3000);
+journal.run('change("eat",records.get(served.id))');
+const visitor = table();
+visitor.world.snapshot = journal.run('JSON.stringify(changes)');
+visitor.run('merge(JSON.parse(snapshot));merge(JSON.parse(snapshot))');
+assert.equal(visitor.run('activity().map(d=>d.kind).join(",")'), 'eat,add');
+assert.equal(visitor.run('activity()[0].at - activity()[1].at'), 5000);
+assert.equal(visitor.run('activity()[1].who'), journal.run('playerId'));
+assert.equal(race.run('activity().filter(d => d.random).length'), 1);
+assert.equal(race.run('activity().length'), 2);
+const oldTable = table();
+oldTable.world.snapshot = visitor.world.snapshot;
+oldTable.run('merge(JSON.parse(snapshot).map(({bornAt,...row})=>row))');
+assert.equal(oldTable.run('activity()[1].at'), null);
+console.log('PASS journal, serving times, late join, automatic draw and old table compatibility');

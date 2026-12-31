@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#8d1519" />
+    <meta name="theme-color" content="#23132a" />
     <meta name="referrer" content="no-referrer" />
     <meta name="description" content="来群友跨年宴，一人加道菜！点盘子换颜色，看看这桌能摆多大。" />
     <title>群友跨年宴 · 一人加道菜</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="style.css?v=dine3" />
+    <link rel="stylesheet" href="style.css?v=pixel4" />
   </head>
   <body>
     <svg
@@ -21,10 +21,6 @@
       <defs>
         <symbol id="pen" viewBox="0 0 24 24">
           <path d="M4 20l1-5L17 3a2.83 2.83 0 014 4L9 19l-5 1ZM14 6l4 4" />
-        </symbol>
-        <symbol id="people" viewBox="0 0 24 24">
-          <circle cx="9" cy="8" r="4" />
-          <path d="M2 21v-2a7 6 0 0114 0v2M20 7v7m-3.5-3.5h7" />
         </symbol>
         <symbol id="speaker" viewBox="0 0 24 24">
           <path
@@ -43,126 +39,135 @@
         </symbol>
         <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5 19 19m0-14L5 19" /></symbol>
         <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3.2" /></symbol>
-        <symbol id="menu" viewBox="0 0 24 24">
-          <rect x="4" y="3" width="16" height="18" rx="3" />
-          <path d="M9 8h6m-6 4h6m-6 4h4" />
-        </symbol>
         <symbol id="hand" viewBox="0 0 24 24">
           <path d="M9 12V5a2 2 0 014 0v5c2-2 3-1 4 0 3 0 5 1 4 6l-2 6H9l-6-8c-1-2 1-4 3-2l3 3Z" />
         </symbol>
-        <symbol id="dish" viewBox="0 0 32 32">
-          <path d="M3 21a13 13 0 0 1 26 0ZM2 25h28l-3 3H5Z" fill="currentColor" stroke-width="1" />
-          <path d="M8 17q1-4 5-5" stroke="#ffedb0" stroke-width="2.4" />
-          <circle cx="16" cy="5" r="2" fill="currentColor" />
-        </symbol>
-        <symbol id="die" viewBox="0 0 28 28">
-          <g transform="rotate(-15 14 14)">
-            <rect x="4" y="4" width="20" height="20" rx="5" fill="currentColor" stroke-width="1.4" />
-            <g stroke="none" fill="#ffecad">
-              <circle cx="9" cy="9" r="2" />
-              <circle cx="19" cy="19" r="2" />
-              <circle cx="14" cy="14" r="2" />
-              <circle cx="19" cy="9" r="2" />
-              <circle cx="9" cy="19" r="2" />
-            </g>
-          </g>
-        </symbol>
-        <symbol id="cup" viewBox="0 0 24 24">
-          <path
-            d="M6 3h12v5c0 5-2.4 8-6 8S6 13 6 8zM6 5H2c0 4 1 6 5 7m11-7h4c0 4-1 6-5 7M12 16v5m-5 0h10"
-          />
-          <path
-            d="m12 6 .8 1.8 2 .2-1.5 1.4.4 2L12 10.3l-1.7 1.1.4-2L9.2 8l2-.2z"
-            stroke-width=".6"
-            fill="currentColor"
-          />
-        </symbol>
-        <symbol id="bun" viewBox="0 0 42 42">
-          <path
-            d="M10 16Q11 10 17 10Q21 4 25 10Q30 9 32 16C44 27 35 37 21 37S-2 27 10 16"
-            fill="#ffdfa4"
-            stroke="#863519"
-            stroke-width="1.6"
-          />
-          <path
-            d="M10 16Q11 10 17 10Q21 4 25 10Q30 9 32 16Q39 30 21 32T10 16"
-            fill="#fff8db"
-            stroke="none"
-          />
-          <path d="m16 13 2 3m3-4v4m5-3-2 3" stroke="#f9ba67" stroke-width="1.6" />
-          <g fill="#482018" stroke="none">
-            <ellipse cx="14" cy="23" rx="1.9" ry="2.5" />
-            <ellipse cx="28" cy="23" rx="1.9" ry="2.5" />
-            <ellipse cx="10" cy="27" rx="3" ry="2" fill="#ff9182" />
-            <ellipse cx="32" cy="27" rx="3" ry="2" fill="#ff9182" />
-          </g>
-          <path stroke="#662115" d="M18 26q3 5 6 0" stroke-width="1.7" />
-        </symbol>
       </defs>
     </svg>
-    <div id="cloth" aria-hidden="true"><canvas id="sky"></canvas></div>
+
     <main inert>
       <header>
-        <button id="profile" class="badge">
-          <span class="avatar"
-            ><svg><use href="#bun" /></svg></span
-          ><b id="nick"></b><svg><use href="#pen" /></svg>
+        <button id="profile" aria-label="修改昵称">
+          <i class="sprite bun" aria-hidden="true"></i><b id="nick"></b
+          ><svg aria-hidden="true"><use href="#pen" /></svg>
         </button>
         <button id="status" aria-label="查看同桌与连接状态"><i></i><span>正在连桌</span></button>
-        <button id="invite" class="badge">
-          <svg><use href="#people" /></svg>邀请好友
-        </button>
+        <button id="invite"><i class="sprite friends" aria-hidden="true"></i>邀请好友</button>
       </header>
-      <h1><img src="title.webp" alt="群友跨年宴" /></h1>
-      <button id="news" aria-label="查看餐桌动态和吃菜记录">
-        <svg><use href="#speaker" /></svg><span id="feed"></span><svg><use href="#arrow" /></svg>
-      </button>
-      <section id="stage" aria-label="旋转餐桌，可以拖动或双指缩放">
-        <div id="table">
-          <canvas id="wood" width="1440" height="1440"></canvas>
-          <div id="plates"></div>
-          <button id="count" aria-label="查看整桌菜单"><span></span><small>道菜</small></button>
-        </div>
-      </section>
-      <div id="tools">
-        <button id="mealClock" aria-label="查看吃菜记录">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2 11h20c-1 6-4 9-10 9S3 17 2 11Z" fill="currentColor" />
-            <path d="M8 22h8M4 11a5 5 0 0 1 7-5 4 4 0 0 1 6 1l3 4M14 9l5-7m-1 7 5-5" />
-          </svg>
-          <span id="nextMeal">随机吃菜</span>
+      <div class="screen" id="tablePage">
+        <h1>群友跨年宴</h1>
+        <button id="news" aria-label="查看本桌战报">
+          <svg aria-hidden="true"><use href="#speaker" /></svg><span id="feed"></span
+          ><svg aria-hidden="true"><use href="#arrow" /></svg>
         </button>
-        <span id="tip"
-          ><svg><use href="#hand" /></svg>点盘子吃菜</span
-        >
-        <div class="zoom">
-          <button id="smaller" aria-label="缩小">
-            <svg><use href="#minus" /></svg></button
-          ><button id="fit" aria-label="查看全桌">
-            <svg><use href="#expand" /></svg></button
-          ><button id="bigger" aria-label="放大">
-            <svg><use href="#add" /></svg>
+        <div class="arena">
+          <section id="stage" aria-label="旋转餐桌，可以拖动或双指缩放">
+            <div id="table">
+              <canvas id="wood" width="192" height="192"></canvas>
+              <div id="plates"></div>
+              <button id="count" aria-label="查看整桌菜单"><span></span><small>道菜</small></button>
+            </div>
+          </section>
+          <button id="list" class="side"><i class="sprite book" aria-hidden="true"></i>菜单</button>
+          <button id="ranks" class="side"><i class="sprite trophy" aria-hidden="true"></i>排行榜</button>
+        </div>
+        <div id="tools">
+          <button id="mealClock" aria-label="查看吃菜记录">
+            <i class="sprite alarm" aria-hidden="true"></i><span id="nextMeal">随机吃菜</span>
+          </button>
+          <span id="tip"></span>
+          <div class="zoom">
+            <button id="smaller" aria-label="缩小">
+              <svg aria-hidden="true"><use href="#minus" /></svg>
+            </button>
+            <button id="fit" aria-label="查看全桌">
+              <svg aria-hidden="true"><use href="#expand" /></svg>
+            </button>
+            <button id="bigger" aria-label="放大">
+              <svg aria-hidden="true"><use href="#add" /></svg>
+            </button>
+          </div>
+        </div>
+        <footer>
+          <button id="random" class="key"><i class="sprite dice" aria-hidden="true"></i>随机上菜</button>
+          <button id="addDish" class="key">
+            <i class="sprite cloche" aria-hidden="true"></i>自己加菜
+          </button>
+        </footer>
+      </div>
+      <section id="reportPage" class="screen journal" aria-label="战报" hidden>
+        <h2><i class="sprite scroll" aria-hidden="true"></i>本桌战报</h2>
+        <div class="stats" id="reportStats">
+          <button data-board="add">
+            <b
+              >上菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small></button
+          ><button data-board="del">
+            <b
+              >撤菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small></button
+          ><button data-board="eat">
+            <b
+              >吃菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small>
           </button>
         </div>
-      </div>
-      <footer>
-        <button id="list" class="round">
-          <svg><use href="#menu" /></svg>菜单
+        <div class="paper">
+          <div id="filters" class="historyTabs">
+            <button data-kind="all">全部</button>
+            <button data-kind="add">上菜</button>
+            <button data-kind="del">撤菜</button>
+            <button data-kind="eat">吃菜</button>
+          </div>
+          <div id="reportLog" class="log"></div>
+        </div>
+      </section>
+      <section id="mePage" class="screen journal" aria-label="我的" hidden>
+        <div class="profileCard">
+          <img src="host.webp?v=pixel4" alt="餐厅的像素小狗门迎" />
+          <div>
+            <strong id="myNick"></strong>
+            <button id="rename">
+              <svg aria-hidden="true"><use href="#pen" /></svg>修改昵称
+            </button>
+          </div>
+        </div>
+        <div class="stats" id="meStats">
+          <button data-board="add">
+            <b
+              >上菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small></button
+          ><button data-board="del">
+            <b
+              >撤菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small></button
+          ><button data-board="eat">
+            <b
+              >吃菜榜<svg aria-hidden="true"><use href="#arrow" /></svg></b
+            ><strong>0</strong><small></small>
+          </button>
+        </div>
+        <div class="paper">
+          <h3>我的记录</h3>
+          <div id="meLog" class="log"></div>
+        </div>
+      </section>
+      <nav aria-label="主导航">
+        <button data-page="table" aria-current="page" aria-controls="tablePage">
+          <i class="sprite feast" aria-hidden="true"></i>餐桌
         </button>
-        <button id="random" class="key gold">
-          <svg><use href="#die" /></svg>随机上菜
+        <button data-page="report" aria-controls="reportPage">
+          <i class="sprite scroll" aria-hidden="true"></i>战报
         </button>
-        <button id="addDish" class="key red">
-          <svg><use href="#add" /></svg>自己加菜
+        <button data-page="me" aria-controls="mePage">
+          <i class="sprite bun" aria-hidden="true"></i>我的
         </button>
-        <button id="ranks" class="round">
-          <svg><use href="#cup" /></svg>排行榜
-        </button>
-      </footer>
+      </nav>
     </main>
     <div id="entry" hidden>
       <form id="welcome" aria-labelledby="greeting" role="dialog" aria-modal="true" novalidate>
-        <img class="host" alt="餐厅门口的包子门迎正招手迎客" src="host.webp" />
+        <div class="welcomeTitle">群友跨年宴</div>
+        <img class="host" alt="穿黑白笑脸格子衫的小狗门迎正挥爪欢迎你" src="host.webp?v=pixel4" />
         <div class="greetBody">
           <h2 id="greeting">您来啦，怎么称呼？</h2>
           <div class="nickField">
@@ -175,11 +180,11 @@
               maxlength="48"
             />
             <button id="suggestName" aria-label="随机取个昵称" type="button">
-              <svg><use href="#die" /></svg>
+              <i class="sprite dice" aria-hidden="true"></i>
             </button>
           </div>
           <p id="nameHelp" role="status">同桌的朋友会看到这个昵称，入席后也能改</p>
-          <button id="join" class="key red" type="submit">入席开吃</button>
+          <button id="join" class="key" type="submit">入席开吃</button>
         </div>
       </form>
     </div>
@@ -199,8 +204,8 @@
     <div id="banquet" role="status" aria-live="polite" aria-atomic="true"></div>
     <script src="vendor/mqtt.min.js"></script>
     <script src="vendor/qrcode.js"></script>
-    <script src="art.js"></script>
-    <script src="room.js?v=dine3"></script>
-    <script src="app.js?v=dine3"></script>
+    <script src="art.js?v=pixel4"></script>
+    <script src="room.js?v=pixel4"></script>
+    <script src="app.js?v=pixel4"></script>
   </body>
 </html>

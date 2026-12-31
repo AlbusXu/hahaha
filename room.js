@@ -79,6 +79,7 @@ function rememberPlayer(id, nick) {
   if (!id || knownNames.get(id) === nick) return;
   knownNames.set(id, nick);
   storage.set('alias.' + roomKey + '.' + id, nick);
+  if (ready) drawJournal();
 }
 function playerName(id, fallback) {
   if (!id) return fallback;
@@ -111,6 +112,37 @@ const mealHistory = () =>
   tableRows()
     .filter(isMeal)
     .sort((a, b) => b.v - a.v || b.at - a.at);
+// Reconstruct both the serve and the one winning outcome of each plate.
+// Preserve old rooms with no serving time and never invent a timestamp.
+function activity() {
+  const log = [];
+  for (const d of tableRows()) {
+    if (d.b > 0 && !d.id.startsWith('s')) {
+      log.push({
+        kind: 'add',
+        who: d.owner,
+        by: d.a,
+        n: d.n,
+        at: d.bornAt || (d.op === 'add' ? d.at : null),
+        v: d.b,
+        id: d.id,
+      });
+    }
+    if (d.op !== 'add') {
+      log.push({
+        kind: isMeal(d) ? 'eat' : d.op,
+        who: d.actor,
+        by: d.by,
+        n: d.n,
+        at: d.at,
+        v: d.v,
+        id: d.id,
+        random: !!d.turn,
+      });
+    }
+  }
+  return log.sort((a, b) => b.v - a.v || (b.at || 0) - (a.at || 0) || b.id.localeCompare(a.id));
+}
 function leaderboard(kind) {
   const scores = new Map();
   function count(id, nick) {
@@ -203,6 +235,8 @@ function merge(arr, live = false) {
     if (d.owner) row.owner = d.owner;
     if (d.actor) row.actor = d.actor;
     if (d.ate) row.ate = true;
+    if (Number.isSafeInteger(d.bornAt) && d.bornAt > 0 && d.bornAt < 8640000000000000)
+      row.bornAt = d.bornAt;
     if (Number.isSafeInteger(d.at) && d.at > 0 && d.at < 8640000000000000) row.at = d.at;
     if (d.turn) {
       const old = meals.get(d.turn);
@@ -256,6 +290,7 @@ function change(op, d, p) {
     u: me,
     by: nameTag,
   };
+  if (op === 'add') next.bornAt = next.at;
   if (!validate(next)) return;
   merge([next], true);
   wire.send('move', [next]);
