@@ -155,7 +155,7 @@ function paint() {
   }
 }
 function frame(now) {
-  if (admitted && !$('tablePage').hidden && now - lastFrame > 25) {
+  if (!midnightShow.tick() && admitted && !$('tablePage').hidden && now - lastFrame > 25) {
     walkers.draw(now, panX, panY, table.getBoundingClientRect().width / 2);
     paint();
     lastFrame = now;
@@ -752,7 +752,7 @@ function announcement(d) {
 }
 function ticker() {
   clearTimeout(feedTimer);
-  if ($('tablePage').hidden) return;
+  if (celebrating() || $('tablePage').hidden) return;
   const line = announcement(events[feedIndex % Math.max(1, events.length)]);
   $('feed').replaceChildren(line);
   const overflow = line.scrollWidth - $('feed').clientWidth,
@@ -885,13 +885,7 @@ function drawJournal() {
     line.append(node('span', 'tag', label), content);
     if (at) {
       const when = new Date(at);
-      const time = node(
-        'time',
-        '',
-        [when.getHours(), when.getMinutes(), when.getSeconds()]
-          .map((x) => String(x).padStart(2, '0'))
-          .join(':'),
-      );
+      const time = node('time', '', beijingTime(at));
       time.dateTime = when.toISOString();
       line.append(time);
     }
@@ -988,6 +982,7 @@ else {
   nameInput.value = nameTag;
   $('entry').hidden = false;
 }
+midnightShow.start();
 let resizeTimer;
 function resize() {
   clearTimeout(resizeTimer);

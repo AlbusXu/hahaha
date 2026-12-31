@@ -1883,3 +1883,182 @@ input::placeholder {
     right: 0;
   }
 }
+
+/* The Beijing clock shares the title row with the menu and trophy. */
+.tableHead h1 {
+  padding-bottom: 19px;
+  font-size: clamp(25px, min(10vw, 5dvh), 52px);
+}
+.beijing {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(6px, 1dvh, 11px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 13px/1 var(--pixel);
+  text-shadow:
+    0 2px #371021,
+    1px 0 #371021,
+    -1px 0 #371021;
+  color: #ffe2ac;
+}
+.beijing time {
+  font-size: 15px;
+  color: #ffdb69;
+  letter-spacing: 1px;
+}
+@media (max-height: 745px) {
+  .tableHead h1 {
+    font-size: clamp(22px, min(9vw, 4.65dvh), 34px);
+    padding-bottom: 17px;
+  }
+  .beijing {
+    bottom: 4px;
+    font-size: 12px;
+  }
+  .beijing time {
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 13/10) {
+  .tableHead h1 {
+    font-size: clamp(16px, min(4.6vw, 6dvh), 28px);
+  }
+  .beijing {
+    top: calc(50% + 6px);
+    bottom: auto;
+    font-size: 11px;
+  }
+}
+
+#newYear {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: block;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: #fff2ad;
+  background: #190f33;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+}
+#newYear::backdrop {
+  background: #130d2f;
+}
+#sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.wishes {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  width: 100%;
+  font-family: var(--pixel);
+  filter: drop-shadow(0 4px 0 #33142e) drop-shadow(0 2px 20px #a71754);
+}
+.yearDigits {
+  font-size: min(30vw, 25dvh);
+  line-height: 1;
+  letter-spacing: 0.035em;
+  padding-left: 0.035em;
+  color: #fff3a2;
+  text-shadow:
+    0 0.045em #ffbb38,
+    0 0.085em #c34824,
+    0 0.12em #781935;
+  -webkit-text-stroke: 0.012em #ffed80;
+}
+.greeting {
+  display: inline-block;
+  position: relative;
+  margin-top: min(3.1vw, 3dvh);
+  padding: 0.16em 0.32em 0.2em 0.45em;
+  clip-path: var(--cut);
+  border: 2px solid #ffbf49;
+  background: #b72532;
+  box-shadow:
+    inset 0 4px #ef5033,
+    inset 0 -5px #74132e;
+  color: #fff2b5;
+  font-size: min(10.5vw, 9dvh);
+  line-height: 1.2;
+  letter-spacing: 0.13em;
+  text-shadow: 0 3px #6e1322;
+}
+#cheers {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(9%, env(safe-area-inset-bottom));
+  width: min(96%, 1200px);
+  height: 32%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-end;
+}
+.celebrant {
+  width: var(--cell);
+  height: calc(var(--figure) * 1.8);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+.celebrant::after {
+  content: '';
+  position: absolute;
+  width: calc(var(--figure) * 0.86);
+  height: calc(var(--figure) * 0.12);
+  bottom: -3%;
+  border-radius: 50%;
+  z-index: -1;
+  background: #2d0a27b8;
+}
+.celebrant canvas {
+  width: var(--figure);
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 #200d26);
+}
+.celebrant span {
+  font:
+    bold clamp(8px, calc(var(--figure) * 0.21), 16px)/1.3 'PingFang SC',
+    sans-serif;
+  background: #36162eef;
+  border: 1px solid #e48948;
+  color: #ffefc2;
+  padding: 1px 4px;
+  max-width: 95%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 3px;
+}
+.celebrant.self span {
+  color: #ffeb6b;
+  border-color: #ffd657;
+  background: #7d132c;
+}
+@media (min-aspect-ratio: 1/1) {
+  .wishes {
+    top: 36%;
+  }
+}

@@ -126,9 +126,9 @@ const walkers = (() => {
       '  wwwwwwwwwwww  ',
     ],
   };
-  function paintPerson(actor, facing, step, running) {
+  function paintPerson(actor, facing, step, running, cheer = false) {
     const hat = actor.avatar;
-    const signature = [hat, facing, step, running].join();
+    const signature = [hat, facing, step, running, cheer].join();
     if (actor.pose === signature) return;
     actor.pose = signature;
     const [coat, trim, shade, hair, shine] = styles[hat];
@@ -185,7 +185,12 @@ const walkers = (() => {
     for (const dir of [-1, 1]) {
       const leg = dir * stride;
       const footX = side ? 10 + leg * (running ? 4 : 3) + dir : dir < 0 ? 7 : 13;
-      sprite(footX, 22 - (side ? lift : leg > 0 ? lift + 1 : 0), ['####', '#dd#', '#tt#', '####']);
+      sprite(footX + (cheer ? dir : 0), 22 - (side ? lift : leg > 0 ? lift + 1 : 0), [
+        '####',
+        '#dd#',
+        '#tt#',
+        '####',
+      ]);
     }
     sprite(7, 15 - lift, [
       ' ######## ',
@@ -203,7 +208,7 @@ const walkers = (() => {
       sprite(8, 17 - lift, ['ttccttcc', 'ttccttcc', 'ccttcctt', 'ccttcctt', 'ttccttcc']);
     if (hat === 'cat' && !back) sprite(8, 17 - lift, ['pppppppp', 'cccggccc', 'cccttccc']);
     for (const dir of [-1, 1]) {
-      if (side && dir === 1) continue;
+      if (cheer || (side && dir === 1)) continue;
       const armX = side ? 8 - stride * (running ? 4 : 2) : dir < 0 ? 4 : 15;
       sprite(armX, 16 - lift + (side ? 0 : dir * stride), [
         ' ### ',
@@ -243,6 +248,34 @@ const walkers = (() => {
             ],
       );
     } else sprite(4, y + 6, faces[side ? 'right' : facing]);
+    if (cheer) {
+      // Smile with closed eyes, open mouth and both paws above the shoulders.
+      if (!pet) {
+        sprite(7, y + 8, ['s#ssssss#s', '#s#ssss#s#', 'ppskkkkspp', 'ssskppksss', 'sssskkssss']);
+      } else {
+        sprite(7, y + 7, ['h#hhhhhh#h', '#h#hwwh#h#', 'hhhwwwwhhh']);
+      }
+    }
+    function pawsUp() {
+      for (const mirror of [false, true]) {
+        g.save();
+        if (mirror) {
+          g.translate(24, 0);
+          g.scale(-1, 1);
+        }
+        sprite(0, 12, [
+          ' ###    ',
+          '#ssS#   ',
+          '#ssS#   ',
+          '#ttt##  ',
+          ' #ccc## ',
+          '  #cccd#',
+          '   #ccd#',
+          '    ### ',
+        ]);
+        g.restore();
+      }
+    }
     if (hat === 'dog') {
       const ear = [
         '   ### ',
@@ -262,6 +295,7 @@ const walkers = (() => {
         g.scale(-1, 1);
         sprite(0, y + 2 + (stride < 0 ? 1 : 0), ear);
       }
+      if (cheer) pawsUp();
       g.restore();
       return;
     }
@@ -277,6 +311,7 @@ const walkers = (() => {
     }
     if (hat === 'chef' && !back) sprite(10, y + 14, ['tt tt', ' ttt ', ' t t ']);
     if (hat === 'bun') sprite(side ? 15 : 17, y + 2, [' p ', 'ptp', ' p ']);
+    if (cheer) pawsUp();
     g.restore();
   }
 
@@ -289,6 +324,11 @@ const walkers = (() => {
     canvas.dataset.avatar = avatar;
     paintPerson({ avatar, g: canvas.getContext('2d') }, 'down', 0, false);
     return canvas;
+  }
+  function cheerSprite(avatar) {
+    const canvas = portrait(avatar);
+    const actor = { avatar, g: canvas.getContext('2d') };
+    return { canvas, raise: (up) => paintPerson(actor, 'down', 0, false, up) };
   }
 
   const layer = $('walkers'),
@@ -387,7 +427,7 @@ const walkers = (() => {
   }
   function dash(id, dir) {
     const a = actors.get(id);
-    if (!a || document.hidden) return false;
+    if (celebrating() || !a || document.hidden) return false;
     const now = performance.now();
     if (a.run && now - a.run.start < 260) return false;
     a.trip = null;
@@ -397,6 +437,7 @@ const walkers = (() => {
 
   const rest = 3000;
   function walkTo(x, y, radius, panX, panY) {
+    if (celebrating()) return false;
     const a = actors.get(playerId);
     if (!a || a.angle === null || !width || !height || Math.hypot(x, y) <= radius) return false;
     const floor = diningFloor(width, height, size, radius);
@@ -415,12 +456,14 @@ const walkers = (() => {
     return true;
   }
   function follow(id, trip) {
+    if (celebrating()) return;
     const a = actors.get(id);
     if (!a) return;
     a.run = null;
     a.trip = { ...trip, start: performance.now() - (trip.age || 0) };
   }
   function snapshot() {
+    if (celebrating()) return;
     const trip = actors.get(playerId)?.trip;
     if (!trip?.local) return;
     const age = Math.round(performance.now() - trip.start);
@@ -581,6 +624,7 @@ const walkers = (() => {
   }
   return {
     portrait,
+    cheerSprite,
     resize,
     sync,
     draw,

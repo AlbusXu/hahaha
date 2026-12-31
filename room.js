@@ -1,4 +1,13 @@
 'use strict';
+// One shared window, irrespective of the device's local time zone.
+const NEW_YEAR = Date.parse('2027-01-01T00:00:00+08:00');
+const CHEER_MS = 5000;
+function celebrating(now = Date.now()) {
+  return now >= NEW_YEAR && now < NEW_YEAR + CHEER_MS;
+}
+function beijingTime(now) {
+  return new Date(now + 8 * 3600000).toISOString().slice(11, 19);
+}
 const MENU = [
   '烤全羊',
   '松露炒帝皇蟹',
@@ -206,7 +215,7 @@ const roomKey = getRoom(),
       ? 'https://albusxu.github.io/hahaha/'
       : location.origin + location.pathname;
 // Refresh cached previews while keeping the room key out of HTTP requests.
-const shareLink = linkBase + '?v=feed17#t=' + roomKey;
+const shareLink = linkBase + '?v=year18#t=' + roomKey;
 window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
@@ -592,7 +601,7 @@ for (const id of savedPlayers) {
 }
 saveState();
 function change(op, d, option) {
-  if (!admitted || !['add', 'eat', 'feed'].includes(op)) return;
+  if (!admitted || celebrating() || !['add', 'eat', 'feed'].includes(op)) return;
   const adding = op === 'add';
   if (!adding) {
     d = records.get(d?.id);
@@ -629,6 +638,7 @@ window.addEventListener('storage', (e) => {
     } catch {}
 });
 function rename(n, choice = avatarId) {
+  if (celebrating()) return;
   const previous = nameTag;
   nameTag = clean(n, 8) || nameTag;
   ownProfile(nameTag, previous);
@@ -655,7 +665,7 @@ function people() {
 const activeGuest = (g) => g.active && Date.now() - g.seen < 13000;
 function feedTargets() {
   const result = new Map();
-  if (!supper.active()) return result;
+  if (celebrating() || !supper.active()) return result;
   for (const g of guests.values()) {
     if (!g.pid || g.pid === playerId || !activeGuest(g)) continue;
     result.set(g.pid, { nick: playerName(g.pid, g.nick), avatar: avatarFor(g.pid, g.avatar) });
@@ -667,6 +677,9 @@ function feedTargets() {
 const supper = (() => {
   const minute = 60_000;
   const timerKey = 'meal-clock.' + roomKey;
+  // Freeze only the meal countdown. Presence heartbeats still use wall time.
+  // The same mapping works when a timer is suspended or reloaded at midnight.
+  const mealTime = (wall = Date.now()) => wall - Math.min(CHEER_MS, Math.max(0, wall - NEW_YEAR));
   let deadline = 0,
     current = turn,
     online = false,
@@ -674,16 +687,18 @@ const supper = (() => {
     probed = false;
   try {
     const saved = JSON.parse(storage.get(timerKey));
-    if (saved?.turn === turn && Number.isSafeInteger(saved.due) && saved.due > 0) deadline = saved.due;
+    if (saved?.turn === turn && Number.isSafeInteger(saved.due) && saved.due > 0)
+      deadline = mealTime(saved.due);
   } catch {}
   const active = () => admitted && online && !document.hidden && navigator.onLine !== false;
-  const remaining = () => Math.max(0, deadline - Date.now());
+  const remaining = () => Math.max(0, deadline - mealTime());
   function schedule(due) {
     if (due === deadline && turn === current) return;
     current = turn;
     deadline = due;
     probed = false;
-    storage.set(timerKey, JSON.stringify({ turn, due }));
+    const wallDue = due >= NEW_YEAR ? due + CHEER_MS : due;
+    storage.set(timerKey, JSON.stringify({ turn, due: wallDue }));
   }
   function nextSlot(now) {
     return now + minute - ((now - deadline) % minute);
@@ -692,16 +707,16 @@ const supper = (() => {
     if (!plates().length) {
       schedule(0);
     } else if (turn !== current || (!deadline && active())) {
-      schedule(Date.now() + minute);
+      schedule(mealTime() + minute);
     }
     display();
   }
   function resume() {
     settleUntil = performance.now() + 2500;
-    const now = Date.now();
+    const now = mealTime();
     if (active() && deadline && current === turn) {
-      // Skip unobserved draws without losing the room's minute boundaries.
-      if (deadline <= now) schedule(nextSlot(now));
+      // A draw due precisely at midnight can proceed once the show ends.
+      if (deadline <= now && !(deadline === NEW_YEAR && celebrating())) schedule(nextSlot(now));
       else if (deadline > now + minute) schedule(now + minute);
     }
     update();
@@ -730,17 +745,18 @@ const supper = (() => {
     return [turn, deadline && active() ? remaining() : null];
   }
   function align(tick) {
+    if (celebrating()) return;
     if (!deadline || !Array.isArray(tick) || tick[0] !== turn || !safeInt(tick[1]) || tick[1] > minute)
       return;
-    const due = Date.now() + tick[1];
+    const due = mealTime() + tick[1];
     if (due < deadline) {
       schedule(due);
       display();
     }
   }
   function step() {
-    if (!active() || !deadline) return;
-    const now = Date.now();
+    if (!active() || !deadline || celebrating()) return;
+    const now = mealTime();
     // No catch-up draws after a phone sleeps.
     if (now - deadline > 10000 || deadline > now + minute) {
       resume();

@@ -16,7 +16,11 @@ function table(storage = new Map()) {
         listeners[type] = fn;
       },
     },
-    Date: { now: () => 1798627280000 + now },
+    Date: class extends Date {
+      static now() {
+        return 1798627280000 + now;
+      }
+    },
     crypto: require('node:crypto').webcrypto,
     history: { replaceState() {} },
     localStorage: { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) },
@@ -478,4 +482,64 @@ assert.equal(packed.run('new Set(plates().map(d => d.n)).size'), 120);
 assert.equal(packed.run('leaderboard("add")[0].count'), 100);
 console.log(
   'PASS 120 distinct specials, line breaks, first pick, 80% threshold, full table and scoring',
+);
+
+// All display and action boundaries are Beijing time, including after a reload.
+const midnight = Date.parse('2026-12-31T16:00:00Z');
+const midnightOffset = midnight - 1798627280000;
+now = midnightOffset - 57000;
+const party = table();
+party.run("rename('团子');change('add','卤水拼盘',0)");
+assert.equal(party.run('NEW_YEAR'), midnight);
+assert.equal(party.run('beijingTime(NEW_YEAR-1)'), '23:59:59');
+assert.equal(party.run('beijingTime(NEW_YEAR)'), '00:00:00');
+assert.equal(party.run('celebrating(NEW_YEAR-1)'), false);
+assert.equal(party.run('celebrating(NEW_YEAR+365*86400000)'), false);
+party.advance(57000);
+assert.equal(party.run('celebrating()'), true);
+assert.equal(party.clock(), 3000);
+party.run(`
+  guests.set("test",{active:true, pid:"1111111111111111",nick:"小猫",seen:Date.now()});
+  change("feed",plates()[0],"1111111111111111");
+  change("eat",plates()[0]);change("add","清蒸鱼",4);rename("另外一个人");
+  supper.align([turn,1]);
+`);
+assert.equal(party.run('nameTag'), '团子');
+assert.equal(party.run('activity().length'), 1);
+assert.equal(party.size(), 21);
+party.advance(2300);
+const returning = table(party.storage);
+assert.equal(returning.clock(), 3000);
+assert.equal(returning.run('celebrating()'), true);
+returning.advance(2699);
+assert.equal(returning.run('celebrating()'), true);
+assert.equal(returning.clock(), 3000);
+returning.advance(1);
+assert.equal(returning.run('celebrating()'), false);
+assert.equal(returning.clock(), 3000);
+returning.advance(2999);
+assert.equal(returning.total(), 0);
+returning.advance(1);
+assert.equal(returning.total(), 1);
+assert.equal(returning.run('mealHistory()[0].at'), midnight + 8000);
+const afterParty = table(returning.storage);
+assert.equal(afterParty.clock(), 60000);
+afterParty.run("change('add','年糕',1)");
+assert.equal(afterParty.size(), 21);
+
+// A draw due exactly at the start waits five seconds, then settles just once.
+now = midnightOffset - 60000;
+const edge = table();
+edge.advance(60000);
+assert.equal(edge.clock(), 0);
+assert.equal(edge.total(), 0);
+edge.advance(4999);
+assert.equal(edge.total(), 0);
+edge.advance(1);
+assert.equal(edge.total(), 1);
+assert.equal(edge.clock(), 60000);
+edge.advance(50);
+assert.equal(edge.total(), 1);
+console.log(
+  'PASS Beijing midnight, action lock, late entry, persisted countdown and exact midnight draw',
 );
