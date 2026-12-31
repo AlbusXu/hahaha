@@ -49,11 +49,11 @@ let scale = 1,
   panY = 0,
   base = 0,
   D = 0,
-  autoFit = false,
+  autoFit = true,
   ignoreTap = 0;
 function bound() {
-  const maxX = Math.max(0, (D - stage.clientWidth) / 2 + 12),
-    maxY = Math.max(0, (D - stage.clientHeight) / 2 + 15);
+  const maxX = autoFit ? 0 : Math.max(0, (D - stage.clientWidth) / 2 + walkers.margin),
+    maxY = autoFit ? 0 : Math.max(0, (D - stage.clientHeight) / 2 + walkers.margin + 15);
   panX = clamp(panX, -maxX, maxX);
   panY = clamp(panY, -maxY, maxY);
   table.style.transform = 'translate(calc(-50% + ' + panX + 'px),calc(-50% + ' + panY + 'px))';
@@ -63,10 +63,11 @@ function layout(freshId) {
   const rows = plates(),
     n = rows.length,
     { spots, span, hub } = packing(n);
-  const space = Math.max(110, Math.min(stage.clientWidth - 8, stage.clientHeight - 30, 730));
-  base = space * Math.sqrt((n + 6) / 26) * 0.946;
-  if (n < 8) base = Math.max(space * 0.57, base);
-  if (autoFit) scale = Math.min(1, (space * 0.98) / base);
+  const space = walkers.resize(stage.clientWidth, stage.clientHeight);
+  // Pull the view back gradually as the table fills, keeping the walking lane visible.
+  base = space * Math.max(0.57, Math.sqrt((n + 6) / 26) * 0.94);
+  const framed = n <= 20 ? 1 : (space * (1 - 0.06 * Math.exp((20 - n) / 25))) / base;
+  if (autoFit) scale = framed;
   D = base * scale;
   bound();
   table.style.width = D + 'px';
@@ -153,6 +154,7 @@ function paint() {
 }
 function frame(now) {
   if (admitted && !$('tablePage').hidden && now - lastFrame > 25) {
+    walkers.draw(now, panX, panY, table.getBoundingClientRect().width / 2);
     paint();
     lastFrame = now;
   }
@@ -288,6 +290,7 @@ function onStatus(mode) {
         : mode === 'offline'
           ? '断线重连中'
           : '本地试玩';
+  walkers.sync();
   if (modal === 'people') renderPeople();
   if (modal === 'rank' && boardSignature !== rankSignature()) drawBoard();
 }
@@ -313,6 +316,7 @@ function renderPeople() {
       },
     ]);
   else actions(['邀请好友', invite]);
+  paragraph('金色名字是你。点一下桌边的小人，大家都能看见他跑开。');
   paragraph(
     '临时联机用 EMQX 公共测试服务转发加密消息。拿到邀请链接的人都能改这桌菜。请使用昵称，不要填写隐私信息。全员离开后，建议由原玩家先打开恢复菜单。',
     'explain',
@@ -348,6 +352,7 @@ click('profile', () => {
     if (!n) return toast('先取个昵称吧');
     if (Array.from(n).length > 8) return toast('昵称最多 8 个字');
     rename(n);
+    walkers.sync();
     $('nick').textContent = nameTag;
     drawJournal();
     close();
@@ -759,6 +764,7 @@ function enter() {
   $('nick').textContent = nameTag;
   $('entry').hidden = true;
   document.querySelector('main').inert = false;
+  walkers.sync();
   supper.start();
   wire.start();
 }

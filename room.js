@@ -464,8 +464,18 @@ function rename(n) {
   storage.set('nick-confirmed', 'yes');
   wire.send('hi');
 }
+// Presence is per diner, even if a second tab has its own MQTT connection.
+function presentDiners() {
+  const result = new Map();
+  if (admitted) result.set(playerId, nameTag);
+  for (const [tab, guest] of guests) {
+    const id = guest.pid || tab;
+    if (guest.active && id !== playerId) result.set(id, guest.nick);
+  }
+  return result;
+}
 function people() {
-  return [nameTag, ...[...guests.values()].filter((x) => x.active).map((x) => x.nick)];
+  return [...presentDiners().values()];
 }
 // Keep a local wall-clock deadline across suspends and page reloads.
 // Only the remaining duration travels between devices with different clocks.
@@ -682,6 +692,18 @@ const wire = (() => {
       if (type === 'bye') {
         guests.delete(from);
         status(mode);
+        return;
+      }
+      // A dash is ephemeral. It never enters the dish log, scores or room snapshots.
+      if (type === 'dash') {
+        if (
+          active === true &&
+          guests.get(from)?.active &&
+          typeof rows?.id === 'string' &&
+          hexRE.test(rows.id) &&
+          (rows.dir === 1 || rows.dir === -1)
+        )
+          walkers.dash(rows.id, rows.dir);
         return;
       }
       if (!['hi', 'here', 'move', 'state'].includes(type)) return;

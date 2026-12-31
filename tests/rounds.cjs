@@ -53,6 +53,20 @@ function table(storage = new Map()) {
     total: () => run('mealHistory().length'),
   };
 }
+// Count one visible character per diner. Keep namesakes on different devices.
+const seats = table();
+seats.run(`
+  guests.set('selfTab', {active: true, pid: playerId, nick: '旧名字'});
+  guests.set('a', {active: true, pid: '1111111111111111', nick: '小汤圆'});
+  guests.set('b', {active: true, pid: '1111111111111111', nick: '小汤圆'});
+  guests.set('c', {active: true, pid: '2222222222222222', nick: '小汤圆'});
+  guests.set('d', {active: false, pid: '3333333333333333', nick: '后台玩家'});
+`);
+assert.equal(seats.run('people().join()'), '测试客人,小汤圆,小汤圆');
+seats.run('guests.delete("a"); guests.get("b").active = false; guests.get("c").nick = "锅烧大王"');
+assert.equal(seats.run('people().join()'), '测试客人,锅烧大王');
+console.log('PASS active diners, multiple tabs, namesakes, renaming and leaving');
+
 const t = table();
 assert.equal(t.clock(), 60000);
 t.advance(59999);
