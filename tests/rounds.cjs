@@ -245,3 +245,30 @@ for (const client of [restored, newcomer]) {
 console.log(
   'PASS serving and eating only, old rooms preserve plate visibility and original serving credit',
 );
+
+// Specials have hand-set plate lines but use ordinary room and scoring records.
+const menu = table();
+assert.equal(menu.size(), 20);
+assert.equal(menu.run('SPECIAL_PLATES.size'), 120);
+assert.equal(
+  menu.run(`[...SPECIAL_PLATES].every(([name,lines]) =>
+  name === clean(name) && !name.includes('/') && ![...MENU, ...EXTRA].includes(name)
+  && lines.join('') === name && lines.length <= 3
+  && lines.every(line => line.length > 0 && line.length <= 4))`),
+  true,
+);
+menu.run('Math.random = () => 0.99');
+assert.equal(menu.run('SPECIAL_PLATES.has(randomDish())'), true);
+assert.equal(menu.run('SPECIAL_PLATES.has(randomDish())'), false);
+menu.run('Math.random = () => 0.79999');
+assert.equal(menu.run('SPECIAL_PLATES.has(randomDish())'), true);
+menu.run('Math.random = () => 0.8');
+assert.equal(menu.run('SPECIAL_PLATES.has(randomDish())'), false);
+const packed = table();
+packed.run('for(let i=0; i<100; i++) change("add",randomDish(),i%7)');
+assert.equal(packed.size(), 120);
+assert.equal(packed.run('new Set(plates().map(d => d.n)).size'), 120);
+assert.equal(packed.run('leaderboard("add")[0].count'), 100);
+console.log(
+  'PASS 120 distinct specials, line breaks, first pick, 80% threshold, full table and scoring',
+);

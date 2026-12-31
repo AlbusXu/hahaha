@@ -38,7 +38,8 @@ function inscribe(el, text, size) {
     鲍汁大连参: ['鲍汁', '大连参'],
     清蒸石斑鱼: ['清蒸', '石斑鱼'],
   };
-  let parts = Object.prototype.hasOwnProperty.call(splits, text) ? splits[text] : [];
+  let parts =
+    SPECIAL_PLATES.get(text) || (Object.prototype.hasOwnProperty.call(splits, text) ? splits[text] : []);
   if (!parts.length) {
     for (let i = 0; i < lines; i++)
       parts.push(ss.splice(0, Math.ceil(ss.length / (lines - i))).join(''));

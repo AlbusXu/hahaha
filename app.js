@@ -444,7 +444,7 @@ function allowAdd() {
 function put(name, p) {
   if (!allowAdd()) return;
   close();
-  change('add', name, p);
+  change('add', name ?? randomDish(), p);
   if (wire.mode() !== 'online') toast('已放上本桌，联网后同步');
 }
 click('addDish', () => {
@@ -472,9 +472,7 @@ click('addDish', () => {
   };
 });
 click('random', () => {
-  const used = new Set(plates().map((d) => d.n)),
-    pool = [...MENU, ...EXTRA].filter((s) => !used.has(s));
-  put(pick(pool.length ? pool : EXTRA), Math.floor(Math.random() * china.length));
+  put(null, Math.floor(Math.random() * china.length));
 });
 function editPlate(id) {
   let d = records.get(id);
