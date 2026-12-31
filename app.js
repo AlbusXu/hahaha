@@ -123,7 +123,7 @@ function layout(freshId) {
       }, 450);
     }
   });
-  $('tip').innerHTML = icon('hand') + (D > space * 1.06 ? '拖动看全桌' : '点盘换色或撤菜');
+  $('tip').innerHTML = icon('hand') + (D > space * 1.06 ? '拖动看全桌' : '点盘子吃菜');
   $('smaller').disabled = scale <= 0.341;
   $('bigger').disabled = scale >= 2.49;
   paint();
@@ -276,6 +276,7 @@ function onStatus(mode) {
           ? '断线重连中'
           : '本地试玩';
   if (modal === 'people') renderPeople();
+  if (modal === 'rank' && boardSignature !== rankSignature()) drawBoard();
 }
 function renderPeople() {
   root.replaceChildren();
@@ -308,13 +309,32 @@ click('status', () => {
   show('people', '同桌好友');
   renderPeople();
 });
+function nickname(value) {
+  const n = clean(value, 48);
+  if (!n.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')) return '';
+  return n;
+}
+const suggestNick = () =>
+  pick([
+    '米饭杀手',
+    '麻辣小虾',
+    '鱼丸粗面',
+    '小馋猫',
+    '柠檬精',
+    '锅烧大王',
+    '加菜队长',
+    '群宠团子',
+    '一口一个',
+  ]);
 click('profile', () => {
   show('profile', '我的昵称');
   paragraph('上菜时，大家会在顶部看到这个名字。');
-  let f = field('输入昵称，最多 8 个字', nameTag, 8);
+  let f = field('输入昵称，最多 8 个字', nameTag, 48);
   function submit() {
-    if (!clean(f.value, 8)) return toast('先取个昵称吧');
-    rename(f.value);
+    const n = nickname(f.value);
+    if (!n) return toast('先取个昵称吧');
+    if (Array.from(n).length > 8) return toast('昵称最多 8 个字');
+    rename(n);
     $('nick').textContent = nameTag;
     close();
     toast('以后就叫你「' + nameTag + '」啦');
@@ -323,17 +343,7 @@ click('profile', () => {
     [
       '换个昵称',
       () => {
-        f.value = pick([
-          '米饭杀手',
-          '麻辣小虾',
-          '鱼丸粗面',
-          '小馋猫',
-          '柠檬精',
-          '锅烧大王',
-          '加菜队长',
-          '群宠团子',
-          '一口一个',
-        ]);
+        f.value = suggestNick();
       },
       'line',
     ],
@@ -459,22 +469,40 @@ function editPlate(id) {
   editing = id;
   const sample = node('div', 'sample');
   root.append(sample);
+  glaze(sample, d.p);
   inscribe(sample, d.n, 112);
   paragraph(d.n + (d.n === '柳州螺蛳粉火锅' ? '（中辣，锅烧加量）' : ''), 'focus');
-  paragraph(d.a + ' 端上桌 · 选个喜欢的盘子');
-  let color;
-  palettePicker(sample, d.p, (p) => (color = p));
-  actions(
-    ['撤掉这道菜', () => confirmRemove(id), 'line'],
+  const author = node('div', 'servedBy');
+  const who = playerName(d.owner, d.a);
+  author.append(node('strong', '', who), document.createTextNode(' 端上了这道菜'));
+  root.append(author);
+  const repaint = node('button', 'repaint', '换盘子颜色');
+  root.append(repaint);
+  repaint.onclick = () => {
+    repaint.remove();
+    let color = d.p;
+    palettePicker(sample, d.p, (p) => (color = p));
+    const palette = root.lastElementChild;
+    const apply = node('button', 'repaint', '确认换色');
+    root.insertBefore(palette, choices);
+    root.insertBefore(apply, choices);
+    apply.onclick = () => {
+      const current = records.get(id);
+      close();
+      if (!current || removed(id)) return;
+      if (current.p !== color) {
+        change('paint', current, color);
+        toast('已换成' + china[color][0] + '色盘子');
+      } else toast('保留原来的盘子');
+    };
+  };
+  const choices = actions(
+    ['撤掉', () => confirmRemove(id), 'line'],
     [
-      '确认换色',
+      '吃掉',
       () => {
-        let current = records.get(id);
         close();
-        if (current.p !== color) {
-          change('paint', current, color);
-          toast('已换成' + china[color][0] + '色盘子');
-        } else toast('保留原来的盘子');
+        change('eat', records.get(id));
       },
     ],
   );
@@ -491,7 +519,6 @@ function confirmRemove(id) {
       () => {
         close();
         change('del', records.get(id));
-        toast('已撤下「' + item.n + '」');
       },
     ],
   );
@@ -512,11 +539,13 @@ function drawMenu() {
   target.replaceChildren();
   let rows = plates().reverse();
   $('search').placeholder = '搜菜名或上菜人 · 共 ' + rows.length + ' 道';
-  for (let d of rows.filter((d) => (d.n + ' ' + d.a).toLowerCase().includes(q))) {
+  for (let d of rows.filter((d) =>
+    (d.n + ' ' + d.a + ' ' + playerName(d.owner, d.a)).toLowerCase().includes(q),
+  )) {
     let b = node('button', 'row'),
       dot = node('span', 'dot');
     glaze(dot, d.p);
-    b.append(dot, node('strong', '', d.n), node('small', '', d.a));
+    b.append(dot, node('strong', '', d.n), node('small', '', playerName(d.owner, d.a)));
     b.insertAdjacentHTML('beforeend', icon('arrow'));
     b.onclick = () => editPlate(d.id);
     target.appendChild(b);
@@ -528,6 +557,57 @@ click('count', () => {
   if (performance.now() > ignoreTap) menu();
 });
 click('list', menu);
+const boards = {
+  add: ['上菜榜', '每端上一道菜记 1 次，开席的 20 道菜不计入。', '还没人上菜，来做第一个上菜的人吧！'],
+  del: ['撤菜榜', '每主动撤掉一道菜记 1 次，吃掉的菜不计入。', '还没人撤菜，这桌菜挺合大家胃口！'],
+  eat: ['吃菜榜', '手动吃菜和每分钟随机吃菜都记 1 次。', '还没人动筷，点一道菜尝尝吧！'],
+};
+let boardKey = 'add',
+  boardSignature = '';
+function rankSignature() {
+  return JSON.stringify(leaderboard(boardKey));
+}
+function drawBoard() {
+  const rows = leaderboard(boardKey);
+  boardSignature = JSON.stringify(rows);
+  const scroll = root.scrollTop;
+  root.replaceChildren();
+  const tabs = node('div', 'historyTabs rankTabs');
+  for (const [k, [label]] of Object.entries(boards)) {
+    const tab = node('button', '', label);
+    tab.setAttribute('aria-pressed', boardKey === k);
+    tab.onclick = () => {
+      boardKey = k;
+      root.scrollTop = 0;
+      drawBoard();
+    };
+    tabs.appendChild(tab);
+  }
+  root.append(tabs);
+  const mine = rows.find((row) => row.key === playerId);
+  const summary = node('div', 'rankSummary');
+  summary.innerHTML = icon('cup');
+  summary.append(
+    node('strong', '', mine ? '我的排名 · 第 ' + mine.rank + ' 名' : '我还没上榜'),
+    node('span', '', (mine?.count || 0) + ' 道'),
+  );
+  root.append(summary);
+  paragraph(boards[boardKey][1], 'scoreRule');
+  if (!rows.length) paragraph(boards[boardKey][2], 'boardEmpty');
+  for (const row of rows) {
+    const line = node('div', 'row rankRow' + (row === mine ? ' myRank' : ''));
+    line.dataset.place = row.rank;
+    line.append(node('span', 'place', String(row.rank)), node('strong', '', row.name));
+    if (row === mine) line.append(node('small', '', '我'));
+    line.append(node('b', 'result', row.count + ' 道'));
+    root.append(line);
+  }
+  root.scrollTop = scroll;
+}
+click('ranks', () => {
+  show('rank', '本桌排行榜');
+  drawBoard();
+});
 const verbs = { add: '端上了', del: '撤下了', paint: '换了盘子 · ' };
 function announcement(d) {
   let line = node('div');
@@ -537,7 +617,7 @@ function announcement(d) {
   }
   line.append(
     node('strong', '', d.by),
-    document.createTextNode(d.turn ? ' 吃掉了 ' : ' ' + verbs[d.op] + ' '),
+    document.createTextNode(isMeal(d) ? ' 吃掉了 ' : ' ' + verbs[d.op] + ' '),
     node('b', '', d.n),
   );
   return line;
@@ -563,14 +643,45 @@ function ticker() {
     ticker();
   }, duration);
 }
+const announced = new Set(),
+  waiting = [];
+let playing = false;
+function announceOutcome(d) {
+  if (document.hidden || !admitted || announced.has(d.id)) return;
+  announced.add(d.id);
+  // Give concurrent actions a moment to converge; announce each plate at most once.
+  setTimeout(
+    () => {
+      waiting.push(d.id);
+      playNext();
+    },
+    wire.mode() === 'online' ? 700 : 0,
+  );
+}
+function playNext() {
+  if (playing) return;
+  if (document.hidden) {
+    waiting.length = 0;
+    return;
+  }
+  while (waiting.length) {
+    const d = finalDish(waiting.shift());
+    if (d?.op !== 'del') continue;
+    playing = true;
+    broadcastMeal(d);
+    break;
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) waiting.length = 0;
+});
 function broadcastMeal(d) {
-  if (document.hidden) return;
   const zone = $('banquet');
-  const ribbon = node('div', 'mealRibbon');
+  const ribbon = node('div', 'mealRibbon' + (isMeal(d) ? '' : ' withdrawal'));
   const text = announcement(d);
   text.className = 'mealText';
   const face = node('span', 'mealFace');
-  face.innerHTML = icon('bun');
+  face.innerHTML = icon(isMeal(d) ? 'bun' : 'dish');
   text.prepend(face);
   ribbon.append(text);
   zone.replaceChildren(ribbon);
@@ -585,7 +696,9 @@ function broadcastMeal(d) {
   const duration = reduce
     ? 4200
     : fits
-      ? 4900
+      ? d.turn
+        ? 4600
+        : 3000
       : clamp((length / Math.max(141, innerWidth * 0.25)) * 1000, 5300, 8200);
   if (!reduce) {
     const center = 'translateX(' + (screen - text.offsetWidth) / 2 + 'px)';
@@ -605,7 +718,11 @@ function broadcastMeal(d) {
     [{ opacity: 0 }, { opacity: 1, offset: 0.07 }, { opacity: 1, offset: 0.91 }, { opacity: 0 }],
     { duration },
   );
-  motion.onfinish = () => ribbon.remove();
+  motion.onfinish = () => {
+    ribbon.remove();
+    playing = false;
+    playNext();
+  };
 }
 function openHistory(mealsOnly) {
   show(mealsOnly ? 'meals' : 'log', '餐桌动态');
@@ -626,14 +743,14 @@ function historyList() {
     tabs.append(tab);
   }
   root.append(tabs);
-  if (mealsOnly) paragraph('每分钟随机选一位在线群友，吃掉桌上的一道菜。');
+  if (mealsOnly) paragraph('手动吃菜和每分钟随机吃菜都会记在这里。');
   const list = mealsOnly ? history : events;
   for (const d of list) {
     const row = node('div', 'row'),
       dot = node('span', 'dot');
     glaze(dot, d.p);
     row.append(dot, announcement(d));
-    if (d.turn) {
+    if (d.op === 'del' && d.at) {
       row.classList.add('mealEntry');
       const when = new Date(d.at);
       const clock = node(
@@ -655,12 +772,15 @@ click('mealClock', () => openHistory(true));
 function onDishes(deltas, live, meal) {
   const last = deltas[deltas.length - 1];
   if (live) {
-    events.unshift(...deltas.slice().reverse());
+    const updates = deltas.filter((d) => finalDish(d.id) === d);
+    const done = new Set(updates.filter((d) => d.op === 'del').map((d) => d.id));
+    events = events.filter((d) => d.op !== 'del' || !done.has(d.id));
+    events.unshift(...updates.reverse());
+    for (const d of updates) if (d.op === 'del') announceOutcome(d);
     events = events.slice(0, 50);
   } else
-    events = [...records.values()]
-      .filter((d) => d.v > 0 && !eaten.has(d.id))
-      .concat(mealHistory())
+    events = tableRows()
+      .filter((d) => d.v > 0)
       .sort((a, b) => b.v - a.v)
       .concat(plates().filter((d) => !d.v))
       .slice(0, 50);
@@ -668,22 +788,57 @@ function onDishes(deltas, live, meal) {
   feedIndex = 0;
   ticker();
   if (editing && removed(editing)) {
-    const wasEaten = eaten.has(editing);
+    const wasEaten = isMeal(finalDish(editing));
     close();
     if (!meal) toast(wasEaten ? '这道菜已经被吃掉了' : '这道菜已经被撤掉了');
   }
-  if (meal) broadcastMeal(meal);
   if (modal === 'list') drawMenu();
+  if (modal === 'rank') drawBoard();
   if (modal === 'log' || modal === 'meals') historyList();
 }
-$('nick').textContent = nameTag;
+function enter() {
+  admitted = true;
+  $('nick').textContent = nameTag;
+  $('entry').hidden = true;
+  document.querySelector('main').inert = false;
+  supper.start();
+  wire.start();
+}
+const nameInput = $('guestName'),
+  hint = $('nameHelp'),
+  normalHint = hint.textContent;
+function clearWarning() {
+  hint.textContent = normalHint;
+  nameInput.removeAttribute('aria-invalid');
+}
+nameInput.oninput = clearWarning;
+click('suggestName', () => {
+  nameInput.value = suggestNick();
+  clearWarning();
+});
+$('welcome').onsubmit = (e) => {
+  e.preventDefault();
+  if (admitted) return;
+  const nick = nickname(nameInput.value);
+  if (!nick || Array.from(nick).length > 8) {
+    hint.textContent = nick ? '昵称最多 8 个字哦' : '请先写个昵称，或者点骰子选一个';
+    nameInput.setAttribute('aria-invalid', 'true');
+    nameInput.focus();
+    return;
+  }
+  rename(nick);
+  enter();
+};
 drawWood();
 drawCloth();
 onDishes([], false);
 ready = true;
 requestAnimationFrame(frame);
-supper.start();
-wire.start();
+if (admitted) enter();
+else {
+  nameInput.value = nameTag;
+  $('entry').hidden = false;
+}
 let resizeTimer;
 function resize() {
   clearTimeout(resizeTimer);

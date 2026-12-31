@@ -34,7 +34,7 @@ function table(storage = new Map()) {
   });
   const run = (s) => vm.runInContext(s, world);
   run(code);
-  run('ready=true;supper.start();supper.connection(true);');
+  run('nameTag="测试客人";admitted=true;ready=true;supper.start();supper.connection(true);');
   return {
     world,
     run,
@@ -143,4 +143,54 @@ assert.equal(guest.size(), 18);
 assert.equal(guest.flashes.length, 1);
 console.log(
   'PASS round boundaries, duplicates, empty table, reconnection, background, reload, missed rounds, peer clock and history',
+);
+
+// Rankings come from the final plate state, including plates no longer visible.
+const r = table();
+const score = (kind) => r.run('leaderboard("' + kind + '").reduce((sum,row)=>sum+row.count,0)');
+assert.equal(score('add'), 0);
+r.run('admitted=false;change("add","未入席",0)');
+assert.equal(r.size(), 20);
+r.run(
+  'admitted=true;const soup=change("add","鸡汤",1);const rice=change("add","炒饭",0);change("paint",soup,3)',
+);
+assert.equal(score('add'), 2);
+r.advance(22000);
+r.run('change("eat",records.get(soup.id));change("del",soup);change("del",rice);change("eat",rice)');
+assert.equal(score('add'), 2);
+assert.equal(score('eat'), 1);
+assert.equal(score('del'), 1);
+assert.equal(r.clock(), 38000);
+r.run('rename("小汤圆")');
+assert.equal(r.run('leaderboard("add")[0].name'), '小汤圆');
+r.advance(38000);
+assert.equal(score('eat'), 2);
+assert.equal(score('del'), 1);
+assert.equal(r.total(), 2);
+r.run('merge(JSON.parse(JSON.stringify(changes)),true)');
+assert.equal(score('eat'), 2);
+assert.equal(score('add'), 2);
+const z = table();
+z.world.saved = r.run('JSON.stringify(changes)');
+z.run('merge(JSON.parse(saved))');
+assert.equal(z.run('leaderboard("eat")[0].count'), 2);
+assert.equal(z.run('leaderboard("del")[0].count'), 1);
+assert.equal(z.run('leaderboard("add")[0].count'), 2);
+assert.equal(z.run('mealHistory().length'), 2);
+const race = table();
+race.run(`
+const first=plates()[0],other=plates()[1];
+const id1="2222222222222222",id2="1111111111111111";
+const tapped={...first,op:"del",by:"小熊",actor:id1,ate:true,u:id1,v:1,at:Date.now()};
+const withdrawn={...first,op:"del",by:"小猫",actor:id2,u:id2,v:1,at:Date.now()};
+merge([withdrawn,tapped,withdrawn],true);
+merge([{...other,op:"del",by:"小熊",actor:id2,u:id1,v:2,turn:1,at:Date.now()}],true);
+`);
+assert.equal(race.size(), 18);
+assert.equal(race.run('leaderboard("del").length'), 0);
+assert.equal(race.run('leaderboard("eat").length'), 2);
+assert.equal(race.run('leaderboard("eat").every(r=>r.rank===1&&r.count===1)'), true);
+assert.equal(race.run('leaderboard("add").length'), 0);
+console.log(
+  'PASS nickname gate, ranks, manual and auto eats, concurrent withdrawal, repeated sync, rename and ties',
 );

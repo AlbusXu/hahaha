@@ -49,38 +49,8 @@ const clean = (s, n = 12) =>
         .join('')
     : '';
 const me = uid(8);
-let nameTag =
-  clean(storage.get('nick'), 8) ||
-  pick([
-    '快乐',
-    '暴富',
-    '贪吃',
-    '招财',
-    '好运',
-    '干饭',
-    '元气',
-    '开心',
-    '幸运',
-    '旺财',
-    '圆圆',
-    '超饿',
-  ]) +
-    pick([
-      '虾米',
-      '年糕',
-      '小熊',
-      '汤圆',
-      '柚子',
-      '狮子',
-      '丸子',
-      '布丁',
-      '兔兔',
-      '胖橘',
-      '熊猫',
-      '肉包',
-      '火锅',
-    ]);
-storage.set('nick', nameTag);
+let nameTag = clean(storage.get('nick'), 8);
+let admitted = !!nameTag && storage.get('nick-confirmed') === 'yes';
 function getRoom() {
   const requested = location.hash.match(/^#t=([0-9a-f]{32})(?:$|[&?])/);
   const saved = storage.get('home');
@@ -100,6 +70,21 @@ const shareLink = linkBase + '#t=' + roomKey;
 window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
+// A browser keeps a separate player identity per table. MQTT still uses a fresh tab ID.
+const storedId = storage.get('player.' + roomKey);
+const playerId = hexRE.test(storedId || '') ? storedId : uid(8);
+storage.set('player.' + roomKey, playerId);
+const knownNames = new Map();
+function rememberPlayer(id, nick) {
+  if (!id || knownNames.get(id) === nick) return;
+  knownNames.set(id, nick);
+  storage.set('alias.' + roomKey + '.' + id, nick);
+}
+function playerName(id, fallback) {
+  if (!id) return fallback;
+  if (id === playerId) return nameTag;
+  return knownNames.get(id) || clean(storage.get('alias.' + roomKey + '.' + id), 8) || fallback;
+}
 const records = new Map(),
   meals = new Map(),
   eaten = new Map(),
@@ -117,7 +102,32 @@ MENU.forEach((n, i) => {
 const ordered = (a, b) => a.b - b.b || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const removed = (id) => eaten.has(id) || records.get(id)?.op === 'del';
 const plates = () => [...records.values()].filter((d) => !removed(d.id)).sort(ordered);
-const mealHistory = () => [...eaten.values()].sort((a, b) => b.turn - a.turn);
+// A dish has one final outcome, even when an automatic draw and a tap race.
+const isMeal = (d) => !!(d.turn || d.ate);
+const finalDish = (id) => eaten.get(id) || records.get(id);
+const tableRows = () =>
+  [...records.values()].filter((d) => !eaten.has(d.id)).concat([...eaten.values()]);
+const mealHistory = () =>
+  tableRows()
+    .filter(isMeal)
+    .sort((a, b) => b.v - a.v || b.at - a.at);
+function leaderboard(kind) {
+  const scores = new Map();
+  function count(id, nick) {
+    const key = id || 'legacy:' + nick;
+    const row = scores.get(key) || { key, name: playerName(id, nick), count: 0 };
+    row.count++;
+    scores.set(key, row);
+  }
+  for (const d of tableRows()) {
+    if (kind === 'add' && d.b > 0 && !d.id.startsWith('s')) count(d.owner, d.a);
+    if (kind === 'del' && d.op === 'del' && !isMeal(d)) count(d.actor, d.by);
+    if (kind === 'eat' && isMeal(d)) count(d.actor, d.by);
+  }
+  const rows = [...scores.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  rows.forEach((row, i) => (row.rank = i && rows[i - 1].count === row.count ? rows[i - 1].rank : i + 1));
+  return rows;
+}
 const safeInt = (x) => Number.isSafeInteger(x) && x >= 0 && x < 1e12;
 function validate(d) {
   return (
@@ -140,6 +150,14 @@ function validate(d) {
     d.p >= 0 &&
     d.p < china.length &&
     ['add', 'del', 'paint'].includes(d.op) &&
+    (d.ate === undefined ||
+      (d.ate === true &&
+        d.op === 'del' &&
+        !d.turn &&
+        Number.isSafeInteger(d.at) &&
+        d.at > 0 &&
+        d.at < 8640000000000000)) &&
+    [d.actor, d.owner].every((k) => k === undefined || (typeof k === 'string' && hexRE.test(k))) &&
     (d.turn === undefined ||
       (d.op === 'del' &&
         safeInt(d.turn) &&
@@ -182,6 +200,10 @@ function merge(arr, live = false) {
     if (!validate(d)) continue;
     let { id, n, p, a, b, v, u, by, op } = d;
     let row = { id, n, p, a, b, v, u, by, op };
+    if (d.owner) row.owner = d.owner;
+    if (d.actor) row.actor = d.actor;
+    if (d.ate) row.ate = true;
+    if (Number.isSafeInteger(d.at) && d.at > 0 && d.at < 8640000000000000) row.at = d.at;
     if (d.turn) {
       const old = meals.get(d.turn);
       if (old && old.u <= u) continue;
@@ -220,11 +242,15 @@ try {
 } catch {}
 saveState();
 function change(op, d, p) {
+  if (!admitted) return;
   if (op !== 'add' && (!d || removed(d.id))) return;
   const v = ++logical;
   let next = {
-    ...(op === 'add' ? { id: uid(8), n: clean(d), a: nameTag, b: v } : d),
-    op,
+    ...(op === 'add' ? { id: uid(8), n: clean(d), a: nameTag, b: v, owner: playerId } : d),
+    op: op === 'eat' ? 'del' : op,
+    ...(op === 'eat' ? { ate: true } : {}),
+    at: Date.now(),
+    actor: playerId,
     p: p ?? d.p,
     v,
     u: me,
@@ -244,6 +270,7 @@ window.addEventListener('storage', (e) => {
 function rename(n) {
   nameTag = clean(n, 8) || nameTag;
   storage.set('nick', nameTag);
+  storage.set('nick-confirmed', 'yes');
   wire.send('hi');
 }
 function people() {
@@ -263,7 +290,7 @@ const supper = (() => {
     const saved = JSON.parse(storage.get(timerKey));
     if (saved?.turn === turn && Number.isSafeInteger(saved.due) && saved.due > 0) deadline = saved.due;
   } catch {}
-  const active = () => online && !document.hidden && navigator.onLine !== false;
+  const active = () => admitted && online && !document.hidden && navigator.onLine !== false;
   const remaining = () => Math.max(0, deadline - Date.now());
   function schedule(due) {
     if (due === deadline && turn === current) return;
@@ -347,8 +374,19 @@ const supper = (() => {
       update();
       return;
     }
-    const eater = pick([nameTag, ...peers.map(([, g]) => g.nick)]);
-    const event = { ...dish, op: 'del', by: eater, u: me, v: ++logical, at: Date.now(), turn: turn + 1 };
+    const diners = new Map(peers.map(([id, g]) => [g.pid || id, g]));
+    diners.set(playerId, { nick: nameTag, pid: playerId });
+    const eater = pick([...diners.values()]);
+    const event = {
+      ...dish,
+      op: 'del',
+      actor: eater.pid,
+      by: eater.nick,
+      u: me,
+      v: ++logical,
+      at: Date.now(),
+      turn: turn + 1,
+    };
     merge([event], true);
     wire.send('move', [event]);
   }
@@ -387,6 +425,7 @@ const wire = (() => {
     const data = enc.encode(
       JSON.stringify({
         from: me,
+        pid: playerId,
         nick: nameTag,
         type,
         digest,
@@ -429,7 +468,16 @@ const wire = (() => {
         key,
         bytes.slice(12),
       );
-      const { type, from, nick, rows, digest: other, active, tick } = JSON.parse(dec.decode(packet));
+      const {
+        type,
+        from,
+        pid,
+        nick,
+        rows,
+        digest: other,
+        active,
+        tick,
+      } = JSON.parse(dec.decode(packet));
       if (
         from === me ||
         !hexRE.test(from) ||
@@ -447,7 +495,10 @@ const wire = (() => {
       }
       if (!['hi', 'here', 'move', 'state'].includes(type)) return;
       const fresh = !guests.has(from);
+      const who = typeof pid === 'string' && hexRE.test(pid) ? pid : undefined;
+      rememberPlayer(who, nick);
       guests.set(from, {
+        pid: who,
         nick,
         seen: Date.now(),
         active: active !== false,
