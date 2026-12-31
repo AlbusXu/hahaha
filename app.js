@@ -368,6 +368,8 @@ function avatarPicker(parent) {
 }
 function refreshProfile() {
   $('nick').textContent = nameTag;
+  $('rename').setAttribute('aria-label', nameTag + '，修改昵称和形象');
+  $('myPortrait').setAttribute('aria-label', avatarNames[avatarId] + '，更换形象');
   $('myIcon').replaceChildren(walkers.portrait(avatarId));
   $('myPortrait').replaceChildren(walkers.portrait(avatarId));
   walkers.sync();
@@ -702,6 +704,26 @@ click('mealClock', () => {
   goToPage('report');
 });
 click('rename', () => $('profile').click());
+function changeLook() {
+  show('avatar', '更换形象');
+  const selected = avatarPicker(root);
+  actions(
+    ['取消', close, 'line'],
+    [
+      '保存',
+      () => {
+        const next = selected();
+        close();
+        if (next === avatarId) return;
+        rename(nameTag, next);
+        refreshProfile();
+        toast('已换成「' + avatarNames[next] + '」');
+      },
+    ],
+  );
+}
+click('myPortrait', changeLook);
+click('changeLook', changeLook);
 
 const actionLabels = { add: '上菜', eat: '吃菜' };
 function drawJournal() {

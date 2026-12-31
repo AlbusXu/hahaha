@@ -8,7 +8,7 @@
     <meta name="description" content="来群友跨年宴，一人加道菜！点盘子吃菜，看看这桌能摆多大。" />
     <title>群友跨年宴 · 一人加道菜</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="style.css?v=looks10" />
+    <link rel="stylesheet" href="style.css?v=profile11" />
   </head>
   <body>
     <svg
@@ -121,11 +121,13 @@
       </section>
       <section id="mePage" class="screen journal" aria-label="我的" hidden>
         <div class="profileCard">
-          <span id="myPortrait"></span>
+          <button id="myPortrait" aria-label="点击小人更换形象" aria-haspopup="dialog"></button>
           <div>
-            <strong id="myNick"></strong>
-            <button id="rename">
-              <svg aria-hidden="true"><use href="#pen" /></svg>修改昵称和形象
+            <button id="rename" aria-label="修改昵称和形象" aria-haspopup="dialog">
+              <strong id="myNick"></strong><svg aria-hidden="true"><use href="#pen" /></svg>
+            </button>
+            <button id="changeLook" class="key" aria-haspopup="dialog">
+              更换形象<svg aria-hidden="true"><use href="#arrow" /></svg>
             </button>
           </div>
         </div>
@@ -201,6 +203,6 @@
     <script src="art.js?v=special8"></script>
     <script src="room.js?v=looks10"></script>
     <script src="walkers.js?v=looks10"></script>
-    <script src="app.js?v=looks10"></script>
+    <script src="app.js?v=profile11"></script>
   </body>
 </html>
