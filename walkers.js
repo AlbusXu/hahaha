@@ -16,6 +16,8 @@ const walkers = (() => {
     dog: ['#fdf2d6', '#352838', '#403145', '#eab272', '#ffe0a2'],
     chef: ['#fff8e9', '#f33c32', '#bab2c1', '#6f3832', '#b25932'],
     panda: ['#313244', '#7adc67', '#1f1b34', '#fff9e6', '#c6c6dc'],
+    penguin: ['#18233c', '#ffbf32', '#e47418', '#26334c', '#495e82'],
+    rocker: ['#38324b', '#bcd8e7', '#191729', '#bc1455', '#ff4096'],
   };
   const cap = [
     '    ########    ',
@@ -125,7 +127,121 @@ const walkers = (() => {
       ' www##w##w##www ',
       '  wwwwwwwwwwww  ',
     ],
+    rocker: [
+      '           ##       ',
+      '      ##  #H#   ##  ',
+      '   ## #H##HH####H#  ',
+      '   #H##HPHHHHHPH#   ',
+      ' ##hHHHPHHHPHHHH### ',
+      '  #HHHHPHHHPHHHHH#  ',
+      ' ##hHHHHHHHHHhh##   ',
+      '  #chhhHHHhhhhhcc#  ',
+      '  #dcchhHhcccccdd#  ',
+      '  #ddcchhhccccddd#  ',
+    ],
   };
+  // A penguin waddles on webbed feet and raises its flippers to cheer.
+  function penguin(sprite, side, back, stride, lift, running, cheer) {
+    for (const dir of [-1, 1]) {
+      const step = stride * dir;
+      const x = 9 + (side ? dir + step * (running ? 4 : 3) : dir * 4);
+      sprite(x, 22 - (step > 0 ? 2 : Math.max(0, lift - 1)), [' #### ', '#tttt#', '#tddd#', ' #### ']);
+    }
+    const y = 2 - lift;
+    sprite(3, y, [
+      '      ######      ',
+      '    ##HHhhhh##    ',
+      '   #HHhhhhhhhh#   ',
+      '  #Hhhhhhhhhhhh#  ',
+      ' #Hhhhhhhhhhhhhh# ',
+      ' #hhhhhhhhhhhhhh# ',
+      '#hhhhhhhhhhhhhhhh#',
+      '#hhhhhhhhhhhhhhhh#',
+      '#hhhhhhhhhhhhhhhh#',
+      '#hhhhhhhhhhhhhhhh#',
+      '#hhhhhhhhhhhhhhhh#',
+      ' #chhhhhhhhhhhhc# ',
+      '  #cccccccccccc#  ',
+      '  #rrrrrrrrrrrr#  ',
+      '  #RRRRRRRRRRRR#  ',
+      ' #hhhhhhhhhhhhhh# ',
+      ' #hhhhhhhhhhhhhh# ',
+      ' #hhhhhhhhhhhhhh# ',
+      '  #hhhhhhhhhhhh#  ',
+      '   #cccccccccc#   ',
+      '    ##########    ',
+    ]);
+    if (side) {
+      sprite(13, y + 5, [
+        '  www  ',
+        ' wwwww ',
+        ' www#w ',
+        'wwww#ww',
+        'wwpwww### ',
+        'wwwww#ttt#',
+        'wwwww#dd# ',
+        ' wwww###  ',
+      ]);
+      sprite(14, y + 15, ['wwww', 'wwwww', 'wwwww', 'wwww', 'www']);
+      sprite(2, y + 12 - stride, [' ######', ' #rrRRr', '##RRR##', '#rr##  ', '###    ']);
+      sprite(7 + stride, y + 14, ['   ### ', '  #HHh#', ' #Hhhc#', '#hhhc# ', '#ccc#  ', ' ###   ']);
+      return;
+    }
+    if (!back) {
+      sprite(5, y + 5, [
+        '  wwww  wwww  ',
+        ' wwwwwwwwwwww ',
+        cheer ? ' www#wwww#www ' : ' ww##wwww##ww ',
+        cheer ? 'www#w#ww#w#www' : 'www##wwww##www',
+        'wwwwwwttwwwwww',
+        'wPPwwttttwwPPw',
+        ' wwwwwddwwwww ',
+        '  wwwwwwwwww  ',
+      ]);
+      sprite(7, y + 15, ['wwwwwwwwww', 'wwwwwwwwww', 'wwwwwwwwww', ' wwwwwwww ', '  wwwwww  ']);
+      sprite(14, y + 13, ['rrR', 'Rrr', ' rR', ' rt', ' rR']);
+    }
+    const wing = ['  ##', ' #Hh', '#Hhh', '#hhc', '#cc#', ' ## '];
+    const up = [' ##  ', '#Hh# ', '#Hhh#', ' #hhc', '  #cc', '   ##'];
+    for (const dir of [-1, 1]) {
+      const raised = cheer || (running && dir * stride > 0);
+      const pixels = raised ? up : wing;
+      const x = raised ? 0 : 2;
+      sprite(
+        dir < 0 ? x : 24 - x - pixels[0].length,
+        y + (raised ? 9 : 14 + dir * stride),
+        dir < 0 ? pixels : pixels.map((row) => row.split('').reverse().join('')),
+      );
+    }
+  }
+  function rockGear(sprite, y, side, back, cheer, stride) {
+    if (back) {
+      sprite(5, y + 9, ['dcccchhhhccccd', 'ddcccchhccccdd', ' dddccccccddd ', '  ##dddddd##  ']);
+      sprite(9, y + 13, ['  aaa ', ' aa  ', 'aaaaa', '  aa ', ' aa  ']);
+      return;
+    }
+    if (side) {
+      sprite(12, y + 7, ['tttt###', '#####Bt#', '    #B##', '     ## ']);
+      sprite(9, y + 10, [' a ', 'a a', ' a ']);
+    } else {
+      sprite(4, y + 7, ['ttttttt  ttttttt', '##BB########BB##', ' #B####  ##B### ', '  ####    ####  ']);
+      sprite(3, y + 10, [' a ', 'a a', ' a ']);
+    }
+    // The guitar stays on its strap when both arms are up.
+    sprite(side ? 5 : 3, y + 10, [
+      '               ### ',
+      '             ##aaa#',
+      '      ##   ##tt##  ',
+      '   ###r####Bt##    ',
+      '  #rrrww#Bt##      ',
+      ' #rwwwwtt##        ',
+      '#rrww#Bwww#        ',
+      '#RrrwwrrrR#        ',
+      ' #RRrr####         ',
+      '  ####             ',
+    ]);
+    if (!cheer) sprite(side ? 10 : 6, y + 14 + stride, ['#ss#', '#sS#', ' ## ']);
+  }
   function paintPerson(actor, facing, step, running, cheer = false) {
     const hat = actor.avatar;
     const signature = [hat, facing, step, running, cheer].join();
@@ -147,6 +263,10 @@ const walkers = (() => {
       w: '#fff4d5',
       g: '#99e84c',
       G: '#36a048',
+      r: '#ff392d',
+      R: '#b11132',
+      B: '#62dfff',
+      a: '#ffcb44',
     };
     const g = actor.g;
     g.clearRect(0, 0, 24, 26);
@@ -169,6 +289,11 @@ const walkers = (() => {
     const back = facing === 'up';
     const pet = hat === 'dog' || hat === 'cat';
     const lift = stride ? (running ? 2 : 1) : 0;
+    if (hat === 'penguin') {
+      penguin(sprite, side, back, stride, lift, running, cheer);
+      g.restore();
+      return;
+    }
     if (pet) {
       colors.s = hair;
       colors.S = '#aa603d';
@@ -311,6 +436,7 @@ const walkers = (() => {
     }
     if (hat === 'chef' && !back) sprite(10, y + 14, ['tt tt', ' ttt ', ' t t ']);
     if (hat === 'bun') sprite(side ? 15 : 17, y + 2, [' p ', 'ptp', ' p ']);
+    if (hat === 'rocker') rockGear(sprite, y, side, back, cheer, stride);
     if (cheer) pawsUp();
     g.restore();
   }

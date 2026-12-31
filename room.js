@@ -215,7 +215,7 @@ const roomKey = getRoom(),
       ? 'https://albusxu.github.io/hahaha/'
       : location.origin + location.pathname;
 // Refresh cached previews while keeping the room key out of HTTP requests.
-const shareLink = linkBase + '?v=year18#t=' + roomKey;
+const shareLink = linkBase + '?v=looks19#t=' + roomKey;
 window.addEventListener('hashchange', () => location.reload());
 const idRE = /^(s\d{2}|[a-f0-9]{16})$/,
   hexRE = /^[a-f0-9]{16}$/;
@@ -247,6 +247,8 @@ const avatarNames = {
   bun: '紫薯丸',
   chef: '小厨神',
   panda: '糯米熊',
+  penguin: '企鹅',
+  rocker: '摇滚明星',
 };
 const avatarKeys = Object.keys(avatarNames);
 const legacyLooks = ['buns', 'leaf', 'tiger', 'hat', 'bunny', 'bun', 'cat', 'dog'];

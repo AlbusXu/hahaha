@@ -98,8 +98,19 @@ console.log(
 );
 
 const looks = table();
-assert.equal(looks.run('avatarKeys.length'), 10);
+assert.equal(looks.run('avatarKeys.length'), 12);
 assert.equal(looks.run('avatarNames.dog + "," + avatarNames.cat'), '格子狗,小橘猫');
+assert.equal(looks.run('avatarNames.penguin + "," + avatarNames.rocker'), '企鹅,摇滚明星');
+for (const look of ['penguin', 'rocker']) {
+  const diner = table();
+  diner.run(`rename("小汤圆", "${look}")`);
+  assert.equal(diner.run('presentDiners().get(playerId).avatar'), look);
+  assert.equal(table(diner.storage).run('avatarId'), look);
+  diner.run(
+    `guests.set('guest',{active:true, pid:'1234123412341234',nick:'阿星', avatar:"${look}", seen:Date.now()})`,
+  );
+  assert.equal(diner.run('feedTargets().get("1234123412341234").avatar'), look);
+}
 looks.run('rename("小汤圆", "dog"); change("add", "卤水拼盘", 1)');
 const dinerId = looks.run('playerId');
 assert.equal(looks.run('presentDiners().get(playerId).avatar'), 'dog');
